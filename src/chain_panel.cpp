@@ -1187,9 +1187,18 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                     }
                 } else if (auto* op = std::get_if<IftOp>(&stage.params)) {
                     int fn = static_cast<int>(op->function);
-                    if (ImGui::Combo("##p", &fn, "fmax\0fsum\0")) {
+                    if (ImGui::Combo("##p", &fn, "fmax\0fsum\0OIFT\0")) {
                         op->function = static_cast<PathFunction>(fn);
                         dirty = true;
+                    }
+                    if (op->function == PathFunction::Oift) {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        dirty |= ImGui::SliderFloat("##pol", &op->polarity, -1.0f, 1.0f,
+                                                    "polaridade %.2f");
+                        apoio(op->polarity > 0.0f   ? "objeto mais claro que o fundo"
+                              : op->polarity < 0.0f ? "objeto mais escuro que o fundo"
+                                                    : "sem orientação: IFT-SC");
+                        apoio("rótulo 1 é o objeto, o resto é fundo; a entrada é a intensidade");
                     }
                     ImGui::SetNextItemWidth(-1.0f);
                     int arc = static_cast<int>(op->arc);
@@ -1199,11 +1208,13 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                         op->arc = static_cast<ArcWeight>(arc);
                         dirty = true;
                     }
-                    apoio(op->function == PathFunction::Fmax && op->arc == ArcWeight::Target
+                    apoio(op->function == PathFunction::Oift
+                              ? "o caminho custa o último arco; diferença é o usual"
+                          : op->function == PathFunction::Fmax && op->arc == ArcWeight::Target
                               ? "fmax com o valor no destino é o watershed por marcadores"
-                              : op->function == PathFunction::Fsum
-                                    ? "fsum soma o peso de cada arco: distância geodésica"
-                                    : "fmax: o caminho custa o pior arco que atravessa");
+                          : op->function == PathFunction::Fsum
+                              ? "fsum soma o peso de cada arco: distância geodésica"
+                              : "fmax: o caminho custa o pior arco que atravessa");
                     ImGui::SetNextItemWidth(-1.0f);
                     dirty |= ImGui::SliderInt("##n", &op->levels, 16, 65536, "%d níveis",
                                               ImGuiSliderFlags_Logarithmic);
@@ -1217,8 +1228,12 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                         op->tiebreak = static_cast<Tiebreak>(tie);
                         dirty = true;
                     }
+                    ImGui::BeginDisabled(op->function == PathFunction::Oift);
                     dirty |= ImGui::Checkbox("diferencial", &op->differential);
-                    apoio(op->differential
+                    ImGui::EndDisabled();
+                    apoio(op->function == PathFunction::Oift
+                              ? "na OIFT é sempre do zero"
+                          : op->differential
                               ? "só refaz o que as sementes novas mudaram; no empate, quem chegou antes fica"
                               : "toda execução do zero, o resultado só depende das sementes de agora");
                     ImGui::SetNextItemWidth(-1.0f);

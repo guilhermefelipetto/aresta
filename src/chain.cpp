@@ -411,15 +411,20 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
             return {};
         }
         const Adjacency adj = adjacency_by_radius(op->radius);
-        const ImageCost custo{op->function, op->arc, op->levels, op->base};
+        const ImageCost custo{op->function, op->arc, op->levels, op->base, op->polarity};
         IftCache& c = *op->cache;
         std::vector<int32_t> niveis = quantize_levels(imagem.scalar.view(), op->levels);
         const int W = imagem.width();
         const int H = imagem.height();
-        const bool aproveita = op->differential && c.valid && c.seeds.width == W
+        // Na OIFT o custo é só o último arco e trocar o rótulo de uma árvore
+        // pode subir o custo dos filhos, que é o caso em que a diferencial
+        // simples deixa de dar floresta ótima. Ali sempre do zero.
+        const bool aproveita = op->differential && op->function != PathFunction::Oift
+                               && c.valid && c.seeds.width == W
                                && c.seeds.height == H && c.cost.function == custo.function
                                && c.cost.arc == custo.arc && c.cost.levels == custo.levels
-                               && c.cost.base == custo.base && c.radius == op->radius
+                               && c.cost.base == custo.base && c.cost.polarity == custo.polarity
+                               && c.radius == op->radius
                                && c.tiebreak == op->tiebreak && c.levels == niveis;
         std::vector<int> removidas;
         std::vector<SeedChange> novas;
@@ -456,7 +461,28 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
             if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
         }
         char aviso[160];
-        if (aproveita) {
+        if (op->function == PathFunction::Oift) {
+            // A energia que a OIFT maximiza: o menor peso orientado entre os
+            // arcos que saem do objeto pro fundo.
+            long long energia = -1;
+            for (int y = 0; y < H; ++y) {
+                for (int x = 0; x < W; ++x) {
+                    const int p = y * W + x;
+                    if (f.label.data[p] != 1) continue;
+                    for (const Adjacency::Offset& o : adj.offsets) {
+                        const int qx = x + o.dx;
+                        const int qy = y + o.dy;
+                        if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+                        const int q = qy * W + qx;
+                        if (f.label.data[q] == 1) continue;
+                        const long long w = oriented_weight(c.levels, custo, p, q);
+                        energia = energia < 0 ? w : std::min(energia, w);
+                    }
+                }
+            }
+            std::snprintf(aviso, sizeof(aviso), "energia orientada %lld (menor arco do objeto pro fundo)",
+                          energia);
+        } else if (aproveita) {
             std::snprintf(aviso, sizeof(aviso),
                           "diferencial: refez %lld pixels (%.1f%%), custo máximo %d",
                           floresta.conquered, 100.0 * floresta.conquered / f.cost.count(), maior);

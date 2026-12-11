@@ -120,7 +120,7 @@ constexpr const char* kFreqKind[] = {"passa-baixa", "passa-alta", "passa-faixa",
 constexpr const char* kColormap[] = {"cinza", "viridis", "magma", "turbo", "hot"};
 constexpr const char* kBorder[] = {"zero", "estender", "espelhar", "circular"};
 constexpr const char* kConvPath[] = {"auto", "espacial", "frequencia"};
-constexpr const char* kPathFunction[] = {"fmax", "fsum"};
+constexpr const char* kPathFunction[] = {"fmax", "fsum", "oift"};
 constexpr const char* kArcWeight[] = {"destino", "media", "diferenca"};
 constexpr const char* kTiebreak[] = {"fifo", "lifo"};
 constexpr const char* kForestOutput[] = {"rotulo", "custo", "raiz", "predecessor"};
@@ -535,6 +535,7 @@ template <class V> void campos(IftOp& op, V& v) {
     v.campo("base", op.base);
     v.campo("raio", op.radius);
     v.enumeracao("empate", op.tiebreak, kTiebreak);
+    v.campo("polaridade", op.polarity);
     v.enumeracao("saida", op.output, kForestOutput);
     v.campo("diferencial", op.differential);
 }

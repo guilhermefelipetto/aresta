@@ -17,7 +17,12 @@ Forest empty_forest(int width, int height) {
 }
 
 const char* path_function_name(PathFunction f) {
-    return f == PathFunction::Fmax ? "fmax" : "fsum";
+    switch (f) {
+        case PathFunction::Fmax: return "fmax";
+        case PathFunction::Fsum: return "fsum";
+        case PathFunction::Oift: return "OIFT";
+    }
+    return "";
 }
 
 const char* arc_weight_name(ArcWeight w) {
@@ -53,20 +58,49 @@ std::vector<int32_t> quantize_levels(MapView<float> image, int levels) {
     return nivel;
 }
 
+namespace {
+
+int32_t peso_simples(const std::vector<int32_t>& nivel, ArcWeight arc, int base, int p, int q) {
+    switch (arc) {
+        case ArcWeight::Target: return nivel[q] + base;
+        case ArcWeight::Mean: return (nivel[p] + nivel[q] + 1) / 2 + base;
+        case ArcWeight::AbsDiff: return std::abs(nivel[p] - nivel[q]) + base;
+    }
+    return base;
+}
+
+}  // namespace
+
+int32_t oriented_weight(const std::vector<int32_t>& nivel, const ImageCost& c, int p, int q) {
+    const float alfa = std::clamp(c.polarity, -1.0f, 1.0f);
+    const float d = static_cast<float>(peso_simples(nivel, c.arc, std::max(0, c.base), p, q));
+    float fator = 1.0f;
+    if (nivel[p] > nivel[q]) fator = 1.0f + alfa;
+    else if (nivel[p] < nivel[q]) fator = 1.0f - alfa;
+    return static_cast<int32_t>(std::lround(d * fator));
+}
+
 void ift_update_on_levels(Forest& f, const std::vector<int32_t>& nivel, const ImageCost& c,
                           const Adjacency& adjacency, const std::vector<int>& removed,
                           const std::vector<SeedChange>& added, Tiebreak tiebreak) {
     const int levels = std::clamp(c.levels, 2, 65536);
     const int base = std::max(0, c.base);
     const ArcWeight arc = c.arc;
-    const auto peso = [&](int p, int q) -> int32_t {
-        switch (arc) {
-            case ArcWeight::Target: return nivel[q] + base;
-            case ArcWeight::Mean: return (nivel[p] + nivel[q] + 1) / 2 + base;
-            case ArcWeight::AbsDiff: return std::abs(nivel[p] - nivel[q]) + base;
-        }
-        return base;
-    };
+    const auto peso = [&](int p, int q) { return peso_simples(nivel, arc, base, p, q); };
+    if (c.function == PathFunction::Oift) {
+        // A árvore de objeto mede o arco no sentido em que anda, de p pra q;
+        // a de fundo mede ao contrário, de q pra p. Assim todo arco da
+        // fronteira é medido do objeto pro fundo.
+        const int32_t* rotulo = f.label.data.get();
+        const auto orientado = [&](int p, int q) {
+            return rotulo[p] == 1 ? oriented_weight(nivel, c, p, q) : oriented_weight(nivel, c, q, p);
+        };
+        const float alfa = std::abs(std::clamp(c.polarity, -1.0f, 1.0f));
+        const int max_arc = static_cast<int>(std::ceil((levels - 1 + base) * (1.0f + alfa))) + 1;
+        ift_update(f, adjacency, removed, added, max_arc, orientado,
+                   [](int32_t, int32_t w) { return w; }, tiebreak);
+        return;
+    }
     const int max_arc = levels - 1 + base;
     if (c.function == PathFunction::Fmax) {
         ift_update(f, adjacency, removed, added, max_arc, peso,

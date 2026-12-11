@@ -38,9 +38,11 @@ Forest empty_forest(int width, int height);
 // O motor. Cada algoritmo da família entra com duas funções:
 // `weight(p, q)` dá o peso inteiro do arco, entre 0 e `max_arc`, e
 // `extend(custo, peso)` estende o custo do caminho até p pelo arco (p, q).
-// A extensão precisa ser monótona e não pular mais que `max_arc` acima do
-// custo de partida, que vale pra fmax e fsum; é isso que deixa a fila ser
-// circular com max_arc + 1 baldes, O(1) por operação.
+// A extensão não pode pular mais que `max_arc` acima do custo de partida, o
+// que deixa a fila ser circular com max_arc + 1 baldes, O(1) por operação.
+// Pode descer, como na OIFT, em que o custo é só o peso do último arco: aí o
+// custo nunca passa de max_arc, a fila não dá a volta e o nível atual recua
+// até quem entrou abaixo dele.
 //
 // A mesma função faz a IFT do zero e a diferencial. Do zero é a floresta vazia
 // com todas as sementes em `added`. Na diferencial, `removed` são raízes que
@@ -136,12 +138,13 @@ void ift_update(Forest& f, const Adjacency& adjacency, const std::vector<int>& r
     std::size_t proximo = 0;
     f.conquered = 0;
 
+    int32_t atual = pendentes.empty() ? 0 : pendentes.front().first;
     const auto empurrar = [&](int32_t c, int p) {
         fila[static_cast<std::size_t>(c) % baldes].push_back(p);
         ++na_fila;
+        atual = std::min(atual, c);
     };
 
-    int32_t atual = pendentes.empty() ? 0 : pendentes.front().first;
     for (;;) {
         if (na_fila == 0) {
             if (proximo >= pendentes.size()) break;
@@ -209,7 +212,9 @@ Forest ift(int width, int height, const Adjacency& adjacency, MapView<int32_t> s
     return f;
 }
 
-enum class PathFunction { Fmax, Fsum };
+// OIFT é a IFT orientada do Miranda e Mansilla: o custo é o peso do último
+// arco, orientado sempre do objeto pro fundo, e o rótulo 1 é o objeto.
+enum class PathFunction { Fmax, Fsum, Oift };
 enum class ArcWeight { Target, Mean, AbsDiff };
 
 const char* path_function_name(PathFunction f);
@@ -223,7 +228,15 @@ struct ImageCost {
     ArcWeight arc = ArcWeight::Target;
     int levels = 1024;
     int base = 0;
+    // Polaridade da OIFT, de -1 a 1. Positiva prefere objeto claro sobre fundo
+    // escuro: o arco que desce de intensidade, do objeto pro fundo, pesa
+    // (1 + alfa) e o que sobe pesa (1 - alfa). Zero é a IFT-SC, sem
+    // orientação. A intensidade é o próprio estágio de entrada.
+    float polarity = 0.0f;
 };
+
+// Peso orientado do arco de p pra q, o mesmo que a OIFT usa.
+int32_t oriented_weight(const std::vector<int32_t>& level, const ImageCost& c, int p, int q);
 
 // A IFT sobre a imagem: o peso do arco sai do nível no destino, da média dos
 // dois lados ou da diferença absoluta, mais `base` por arco, e o custo estende

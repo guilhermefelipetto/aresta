@@ -212,6 +212,28 @@ fmax sobre fundo liso essa zona pode ser grande, então o resultado passa a
 depender da ordem em que as sementes foram pintadas. Desligando `diferencial`,
 toda execução é do zero e só as sementes de agora contam.
 
+A OIFT, a IFT orientada do Miranda e Mansilla, é a terceira função de
+custo do mesmo estágio. O caminho custa só o peso do último arco, e o arco é
+sempre medido do objeto pro fundo: a árvore de objeto pesa o arco no sentido
+em que anda e a de fundo pesa ao contrário. A polaridade, de -1 a 1, multiplica
+o peso por (1 + polaridade) quando a intensidade desce do objeto pro fundo e
+por (1 - polaridade) quando sobe, então positiva prefere objeto claro sobre
+fundo escuro, e zero é a IFT-SC, sem orientação. O rótulo 1 é o objeto e
+qualquer outro é fundo. A entrada é a própria intensidade, e o arco usual é a
+diferença. O recado do estágio mostra a energia que a OIFT maximiza, o menor
+peso orientado entre os arcos que saem do objeto pro fundo. Conferi que ela
+bate com o ótimo, achado por busca no limiar, em quatro polaridades, com FIFO
+e LIFO, na imagem de teste e em ruído suavizado. Na OIFT a execução é sempre do
+zero, porque trocar o rótulo de uma árvore pode subir o custo dos filhos, que
+é justamente o caso em que a diferencial simples deixa de dar o ótimo.
+
+Na imagem de teste, com semente de objeto na flor e só no começo do caule, e
+fundo a uns 20 pixels de cada lado dele, o watershed e a OIFT seguem o caule
+fino até a borda da imagem. A diferença está na sombra à direita da flor:
+o watershed sobre o gradiente vaza 3449 pixels pra dentro dela, e a OIFT com
+polaridade entre -0.5 e 0.5 vaza uns 900. Com -0.9, a polaridade errada pra uma
+flor mais clara que o fundo, a OIFT vaza 3848.
+
 O estágio `watershed` continua sendo o de Meyer, com linhas divisórias e
 máscara, e não passa pelo motor. Comparado com a IFT por fmax nas mesmas
 sementes, ele discorda em uns 100 pixels de 300 mil. Os dois são florestas
@@ -516,10 +538,11 @@ Feito:
 - [x] pincel de sementes com histórico de traços, salvo no projeto
 - [x] motor da IFT com fila de baldes, fmax e fsum, desempate FIFO ou LIFO
 - [x] IFT diferencial, com a floresta guardada entre execuções
+- [x] OIFT com polaridade, conferida contra a energia ótima
 
 Falta:
 
-- [ ] OIFT sobre a imagem
+- [ ] Felzenszwalb-Huttenlocher, graph cut e random walker
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
 
