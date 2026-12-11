@@ -282,7 +282,12 @@ struct SlicOp {
 };
 // Sementes pintadas à mão. A entrada só dá o tamanho; a saída é o mapa de
 // rótulos dos traços valendo.
-struct SeedsOp { SeedSet seeds; };
+struct SeedsOp {
+    SeedSet seeds;
+    // Mapa pronto no lugar dos traços, quando o bench roda um dataset que
+    // traz as próprias sementes. Não vai pro projeto.
+    std::shared_ptr<const Map<int32_t>> replacement;
+};
 // O que da floresta vai pra saída. Rótulo, raiz e predecessor saem como
 // rótulo (a raiz pelo índice do pixel, o predecessor pela direção), e o custo
 // sai escalar.

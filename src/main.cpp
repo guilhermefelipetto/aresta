@@ -23,6 +23,8 @@
 #include "chain.h"
 #include "chain_panel.h"
 #include "components_window.h"
+#include "bench.h"
+#include "bench_window.h"
 #include "curve_window.h"
 #include "seeds_window.h"
 #include "dialog.h"
@@ -34,6 +36,12 @@
 #include "ui.h"
 
 int main(int argc, char** argv) {
+    // O bench pela linha de comando roda sem janela: sai antes do SDL, que nem
+    // precisa de tela pra isso.
+    if (argc > 1 && std::strcmp(argv[1], "bench") == 0) {
+        return run_bench_cli(argc, argv);
+    }
+
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::fprintf(stderr, "SDL_Init falhou: %s\n", SDL_GetError());
         return 1;
@@ -92,6 +100,7 @@ int main(int argc, char** argv) {
     CurveWindow curve_window;
     ComponentsWindow components_window;
     SeedsWindow seeds_window;
+    BenchWindow bench_window;
     ExportWindow export_window;
     SheetWindow sheet_window;
 
@@ -335,6 +344,7 @@ int main(int argc, char** argv) {
                 ImGui::MenuItem("Curva...", nullptr, &curve_window.open);
                 ImGui::MenuItem("Componentes...", nullptr, &components_window.open);
                 ImGui::MenuItem("Sementes...", nullptr, &seeds_window.open);
+                ImGui::MenuItem("Bench...", nullptr, &bench_window.open);
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Janela")) {
@@ -732,6 +742,7 @@ int main(int argc, char** argv) {
         draw_curve_window(curve_window, app);
         draw_components_window(components_window, app);
         draw_seeds_window(seeds_window, app);
+        draw_bench_window(bench_window, app);
         draw_export_window(export_window, app);
         draw_sheet_window(sheet_window, app);
 
