@@ -1217,6 +1217,10 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                         op->tiebreak = static_cast<Tiebreak>(tie);
                         dirty = true;
                     }
+                    dirty |= ImGui::Checkbox("diferencial", &op->differential);
+                    apoio(op->differential
+                              ? "só refaz o que as sementes novas mudaram; no empate, quem chegou antes fica"
+                              : "toda execução do zero, o resultado só depende das sementes de agora");
                     ImGui::SetNextItemWidth(-1.0f);
                     int saida = static_cast<int>(op->output);
                     if (ImGui::Combo("##s", &saida,
