@@ -234,6 +234,38 @@ o watershed sobre o gradiente vaza 3449 pixels pra dentro dela, e a OIFT com
 polaridade entre -0.5 e 0.5 vaza uns 900. Com -0.9, a polaridade errada pra uma
 flor mais clara que o fundo, a OIFT vaza 3848.
 
+## Fora da família IFT
+
+Três segmentações que não passam pelo motor, cada uma com a sua máquina, pra
+servir de comparação.
+
+`Felzenszwalb` é o Felzenszwalb-Huttenlocher: as arestas de 8 vizinhos em
+ordem crescente de diferença de cor, e duas regiões se juntam quando a aresta
+entre elas não passa da variação interna de nenhuma das duas mais k sobre o
+tamanho. A cor vai pra sRGB de 0 a 255 antes, então o k vale o mesmo do artigo.
+Num sintético de três regiões com ruído saem exatamente as três; com o
+borramento de 0.8 do artigo aparecem também faixas finas ao longo dos degraus,
+de cor intermediária, que é o próprio borramento criando região.
+
+`graph cut` é o do Boykov e Jolly, resolvido com o max-flow do Boykov e
+Kolmogorov (árvores de busca dos dois lados, adoção de órfãos com marca de
+tempo e distância). O termo de borda é exp(-d² / 2σ²) / distância, e o regional,
+pesado por lambda, é -ln da probabilidade do valor no histograma das sementes
+de cada lado. O recado mostra o fluxo e a capacidade do corte que saiu, que
+precisam ser iguais; o max-flow também bate com um Edmonds-Karp em 300 grafos
+aleatórios. Só com o termo de borda, o corte mínimo prefere fronteira curta:
+nas mesmas sementes em que a OIFT segue o caule fino até a borda da imagem, o
+graph cut com σ = 0.05 em 4 vizinhos corta o caule exatamente onde a semente
+acaba e fica com 8 dos 775 pixels dele. Com σ = 0.02 ele segue.
+
+`random walker` é o do Grady: peso exp(-β d²) com as diferenças normalizadas
+pela maior, um sistema esparso na laplaciana por rótulo, todos com a mesma
+matriz, fatorada uma vez pelo LDLᵀ do Eigen (que vem pelo FetchContent, só os
+cabeçalhos). Leva uns 360 ms na imagem de teste. Bate com a solução densa até
+6e-8 numa grade pequena. Com o β = 90 do artigo ele perde o caule e vaza pra
+cima da flor; com β = 1000 segue o caule inteiro. A saída pode ser o rótulo ou
+a probabilidade de o passeio chegar primeiro numa semente 1.
+
 O estágio `watershed` continua sendo o de Meyer, com linhas divisórias e
 máscara, e não passa pelo motor. Comparado com a IFT por fmax nas mesmas
 sementes, ele discorda em uns 100 pixels de 300 mil. Os dois são florestas
@@ -539,10 +571,10 @@ Feito:
 - [x] motor da IFT com fila de baldes, fmax e fsum, desempate FIFO ou LIFO
 - [x] IFT diferencial, com a floresta guardada entre execuções
 - [x] OIFT com polaridade, conferida contra a energia ótima
+- [x] Felzenszwalb-Huttenlocher, graph cut (Boykov-Kolmogorov) e random walker
 
 Falta:
 
-- [ ] Felzenszwalb-Huttenlocher, graph cut e random walker
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
 

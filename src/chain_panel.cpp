@@ -218,6 +218,9 @@ bool draw_operation_items(App& app) {
         {"Binário", "SLIC", SlicOp{}, "um estágio de cor"},
         {"Binário", "sementes", SeedsOp{}, "um estágio qualquer, só pelo tamanho"},
         {"Binário", "IFT", IftOp{}, "um peso escalar e sementes de rótulo"},
+        {"Binário", "graph cut", GraphCutOp{}, "um escalar e sementes de rótulo"},
+        {"Binário", "random walker", RandomWalkerOp{}, "um escalar e sementes de rótulo"},
+        {"Binário", "Felzenszwalb", FelzenszwalbOp{}, "um estágio de cor"},
 
         {"Geometria", "redimensionar", ResizeOp{}, "um estágio qualquer"},
         {"Geometria", "girar", RotateOp{}, "um estágio qualquer"},
@@ -1185,6 +1188,37 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                             apoio("calota esférica: vale a altura no centro e zero na borda");
                         }
                     }
+                } else if (auto* op = std::get_if<FelzenszwalbOp>(&stage.params)) {
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##k", &op->k, 10.0f, 5000.0f, "k %.0f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    apoio("k maior dá região maior; 300 a 500 é o do artigo");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##s", &op->sigma, 0.0f, 3.0f, "sigma %.2f");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##m", &op->min_size, 1, 2000, "mínimo %d px",
+                                              ImGuiSliderFlags_Logarithmic);
+                } else if (auto* op = std::get_if<GraphCutOp>(&stage.params)) {
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##s", &op->sigma, 0.002f, 0.5f, "sigma %.3f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    apoio("diferença de intensidade que ainda conta como mesma região");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##l", &op->lambda, 0.0f, 2.0f, "lambda %.3f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    apoio(op->lambda > 0.0f ? "termo regional pelos histogramas das sementes"
+                                            : "só borda: o corte mínimo prefere fronteira curta");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##r", &op->radius, 1.0f, 2.0f, "raio %.2f");
+                    apoio("rótulo 1 é o objeto, o resto é fundo");
+                } else if (auto* op = std::get_if<RandomWalkerOp>(&stage.params)) {
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##b", &op->beta, 1.0f, 5000.0f, "beta %.0f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    apoio("beta alto segue borda fraca; 90 é o do artigo");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##r", &op->radius, 1.0f, 2.0f, "raio %.2f");
+                    dirty |= ImGui::Checkbox("probabilidade do rótulo 1", &op->probability);
                 } else if (auto* op = std::get_if<IftOp>(&stage.params)) {
                     int fn = static_cast<int>(op->function);
                     if (ImGui::Combo("##p", &fn, "fmax\0fsum\0OIFT\0")) {

@@ -26,7 +26,16 @@ FetchContent_Declare(stb
     GIT_TAG 2c980bb59875b0d32144a71867fbdebb2f77cd20
 )
 
-FetchContent_MakeAvailable(imgui stb)
+# Só os cabeçalhos: o SOURCE_SUBDIR que não existe impede o CMake do Eigen de
+# entrar no build com os testes dele.
+FetchContent_Declare(eigen
+    GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+    GIT_TAG 3.4.0
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR sem-cmake
+)
+
+FetchContent_MakeAvailable(imgui stb eigen)
 
 # Nenhum dos dois traz CMakeLists, então os alvos são montados aqui.
 add_library(imgui STATIC
@@ -62,6 +71,7 @@ add_executable(aresta
     src/export_window.cpp
     src/fft.cpp
     src/geometry.cpp
+    src/graph_segment.cpp
     src/histogram.cpp
     src/histogram_window.cpp
     src/ift.cpp
@@ -73,6 +83,7 @@ add_executable(aresta
     src/morphology.cpp
     src/ops.cpp
     src/project.cpp
+    src/random_walker.cpp
     src/region_growing.cpp
     src/regions.cpp
     src/restore.cpp
@@ -93,6 +104,8 @@ add_executable(aresta
 
 target_compile_options(aresta PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(aresta PRIVATE imgui stb)
+# SYSTEM pra os avisos do Eigen não afogarem os nossos.
+target_include_directories(aresta SYSTEM PRIVATE ${eigen_SOURCE_DIR})
 
 include(GNUInstallDirs)
 install(TARGETS aresta RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

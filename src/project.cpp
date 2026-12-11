@@ -86,7 +86,10 @@ namespace {
     X(GuidedOp, "filtro-guiado")                  \
     X(SlicOp, "slic")                             \
     X(SeedsOp, "sementes")                        \
-    X(IftOp, "ift")
+    X(IftOp, "ift")                               \
+    X(FelzenszwalbOp, "felzenszwalb")             \
+    X(GraphCutOp, "graph-cut")                    \
+    X(RandomWalkerOp, "random-walker")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -527,6 +530,21 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(FelzenszwalbOp& op, V& v) {
+    v.campo("sigma", op.sigma);
+    v.campo("k", op.k);
+    v.campo("minimo", op.min_size);
+}
+template <class V> void campos(GraphCutOp& op, V& v) {
+    v.campo("sigma", op.sigma);
+    v.campo("lambda", op.lambda);
+    v.campo("raio", op.radius);
+}
+template <class V> void campos(RandomWalkerOp& op, V& v) {
+    v.campo("beta", op.beta);
+    v.campo("raio", op.radius);
+    v.campo("probabilidade", op.probability);
 }
 template <class V> void campos(IftOp& op, V& v) {
     v.enumeracao("funcao", op.function, kPathFunction);
