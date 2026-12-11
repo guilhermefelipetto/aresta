@@ -25,6 +25,7 @@
 #include "components_window.h"
 #include "bench.h"
 #include "bench_window.h"
+#include "graph_window.h"
 #include "glip_bridge.h"
 #include "graph.h"
 #include "curve_window.h"
@@ -114,6 +115,7 @@ int main(int argc, char** argv) {
     ComponentsWindow components_window;
     SeedsWindow seeds_window;
     BenchWindow bench_window;
+    GraphWindow graph_window;
     ExportWindow export_window;
     SheetWindow sheet_window;
 
@@ -233,7 +235,12 @@ int main(int argc, char** argv) {
             arg.size() > std::strlen(project_suffix())
             && arg.compare(arg.size() - std::strlen(project_suffix()),
                            std::string::npos, project_suffix()) == 0;
-        if (eh_projeto) {
+        const bool eh_grafo = (arg.size() > 6 && arg.compare(arg.size() - 6, 6, ".grafo") == 0)
+                              || (arg.size() > 7 && arg.compare(arg.size() - 7, 7, ".grafob") == 0);
+        if (eh_grafo) {
+            graph_window.open = true;
+            open_graph_file(graph_window, arg);
+        } else if (eh_projeto) {
             open_project(arg, true);
             // ./aresta projeto.aresta outra.png roda a mesma cadeia noutra
             // imagem, sem precisar salvar um projeto novo pra isso.
@@ -358,6 +365,7 @@ int main(int argc, char** argv) {
                 ImGui::MenuItem("Componentes...", nullptr, &components_window.open);
                 ImGui::MenuItem("Sementes...", nullptr, &seeds_window.open);
                 ImGui::MenuItem("Bench...", nullptr, &bench_window.open);
+                ImGui::MenuItem("Grafo...", nullptr, &graph_window.open);
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Janela")) {
@@ -756,6 +764,7 @@ int main(int argc, char** argv) {
         draw_components_window(components_window, app);
         draw_seeds_window(seeds_window, app);
         draw_bench_window(bench_window, app);
+        draw_graph_window(graph_window, app);
         draw_export_window(export_window, app);
         draw_sheet_window(sheet_window, app);
 

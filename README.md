@@ -374,6 +374,36 @@ o nível da luminância de peso, e um arco por vizinho, pesado como lá. A image
 de teste, 736 x 414 com 8 vizinhos, dá 2,4 milhões de arcos: 30 MB em binário,
 lidos em 450 ms do texto e em 20 ms do binário.
 
+## Bancada de grafo
+
+Ferramentas > Grafo, ou `./aresta estudo.grafo`, abre a bancada: o grafo
+desenhado, pra montar na mão e ver o algoritmo andar. Clique no vazio cria
+vértice, arrastar move, arrastar com o botão direito de um vértice a outro liga
+uma aresta com o peso escolhido, e Delete apaga o selecionado. A ferramenta de
+sementes marca o rótulo do vértice. Roda do mouse aproxima, botão do meio
+arrasta a vista, e círculo e forças (Fruchterman-Reingold) arrumam os vértices.
+
+Os algoritmos são a IFT com fmax, fsum e OIFT a partir das sementes, o
+caminho mínimo e o corte mínimo entre a fonte e o sumidouro marcados no
+vértice selecionado, a árvore geradora mínima (Kruskal) e as componentes. A IFT
+usa a mesma fila da imagem, e o grafo tirado de uma imagem, rodado como
+grafo, dá a mesma floresta do estágio IFT. Na OIFT a polaridade vai nos pesos
+dos arcos, como na glip: a árvore do objeto anda pelos arcos de saída e as de
+fundo pelos de entrada. O corte usa o mesmo BK do graph cut.
+
+Nas três IFT e no caminho há passo a passo: o controle de passo anda pela
+ordem em que os vértices saíram da fila, com a floresta crescendo e o custo de
+cada um ao lado. A floresta, o caminho e a árvore saem grifados; o corte, em
+vermelho, com os dois lados pintados. Exportar SVG grava a figura como está,
+com fundo branco, pra artigo. Grafo com mais de 5000 vértices roda, mas não é
+desenhado.
+
+Com a glip no build, a fmax e a OIFT rodam também pela dela (`IFT_fmax` e
+`OIFT` sobre `sGraph`), e o rótulo mostrado é o dela. Ela não devolve a ordem
+nem o predecessor, então o passo a passo é o da nossa, e o recado diz se as
+duas bateram. O `comparar-glip` confere isso em 3000 grafos sorteados,
+dirigidos ou não, com arco paralelo e laço.
+
 ## Componentes e descritores
 
 `Ferramentas > Componentes` lista as regiões do estágio, deixa filtrar por área
@@ -678,6 +708,6 @@ Feito:
 Falta:
 
 - [x] grafo em arquivo, em texto e binário
-- [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
+- [x] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 
 Desenvolvido no Ubuntu 24.04.
