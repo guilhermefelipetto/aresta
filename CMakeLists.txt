@@ -58,6 +58,8 @@ target_include_directories(stb INTERFACE ${stb_SOURCE_DIR})
 add_executable(aresta
     src/main.cpp
     src/app.cpp
+    src/bench.cpp
+    src/bench_window.cpp
     src/canvas.cpp
     src/chain.cpp
     src/chain_panel.cpp

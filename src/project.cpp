@@ -708,19 +708,29 @@ bool save_project(const App& app, const std::string& file, std::string* error) {
     return true;
 }
 
-ProjectLoad load_project(App& app, const std::string& file) {
-    ProjectLoad resultado;
-
-    std::ifstream entrada(file, std::ios::binary);
-    if (!entrada) {
-        resultado.error = "não consegui abrir " + file;
-        return resultado;
+bool read_project_chain(const std::string& file, ProjectChain* out, std::string* error) {
+    std::ifstream arquivo(file, std::ios::binary);
+    if (!arquivo) {
+        if (error) *error = "não consegui abrir " + file;
+        return false;
     }
+    std::ostringstream tudo;
+    tudo << arquivo.rdbuf();
+    return read_project_text(tudo.str(), file, out, error);
+}
+
+bool read_project_text(const std::string& text, const std::string& file, ProjectChain* out,
+                       std::string* error) {
+    const auto falha = [&](const std::string& e) {
+        if (error) *error = e;
+        return false;
+    };
+
+    std::istringstream entrada(text);
 
     std::string primeira;
     if (!std::getline(entrada, primeira) || sem_espaco(primeira).rfind("aresta ", 0) != 0) {
-        resultado.error = file + " não parece um projeto do aresta";
-        return resultado;
+        return falha(file + " não parece um projeto do aresta");
     }
 
     std::string imagem;
@@ -784,8 +794,7 @@ ProjectLoad load_project(App& app, const std::string& file) {
     }
 
     if (lidos.empty()) {
-        resultado.error = "o projeto não tem estágio nenhum";
-        return resultado;
+        return falha("o projeto não tem estágio nenhum");
     }
 
     Chain nova;
@@ -798,12 +807,33 @@ ProjectLoad load_project(App& app, const std::string& file) {
         stage.enabled = lido.ativo;
         Leitor leitor{&lido.bloco};
         if (!params_de(lido.chave, leitor, &stage.params)) {
-            resultado.error = "operação desconhecida no projeto: " + lido.chave;
-            return resultado;
+            return falha("operação desconhecida no projeto: " + lido.chave);
         }
         nova.next_id = std::max(nova.next_id, stage.id + 1);
         nova.stages.push_back(std::move(stage));
     }
+
+    out->chain = std::move(nova);
+    out->image = imagem;
+    out->viewed = vista;
+    out->pinned = fixado;
+    out->compact = compacto;
+    out->colormap = mapa;
+    return true;
+}
+
+ProjectLoad load_project(App& app, const std::string& file) {
+    ProjectLoad resultado;
+    ProjectChain lido;
+    if (!read_project_chain(file, &lido, &resultado.error)) {
+        return resultado;
+    }
+    const std::string& imagem = lido.image;
+    Chain nova = std::move(lido.chain);
+    const int fixado = lido.pinned;
+    const bool compacto = lido.compact;
+    const Colormap mapa = lido.colormap;
+    const int vista = lido.viewed;
 
     // A imagem entra antes da cadeia, porque abrir imagem zera a cadeia. Se ela
     // sumiu o projeto abre do mesmo jeito: o trabalho é a cadeia, o arquivo de

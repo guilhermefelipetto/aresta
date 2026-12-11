@@ -574,7 +574,14 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
         return {};
     }
     if (const auto* op = std::get_if<SeedsOp>(&params)) {
-        Map<int32_t> mapa = rasterize_seeds(op->seeds, in[0]->width(), in[0]->height());
+        Map<int32_t> mapa;
+        if (op->replacement && op->replacement->width == in[0]->width()
+            && op->replacement->height == in[0]->height()) {
+            mapa = Map<int32_t>(in[0]->width(), in[0]->height());
+            std::copy_n(op->replacement->data.get(), mapa.count(), mapa.data.get());
+        } else {
+            mapa = rasterize_seeds(op->seeds, in[0]->width(), in[0]->height());
+        }
         long long por_rotulo[9] = {};
         for (std::size_t i = 0; i < mapa.count(); ++i) {
             if (mapa.data[i] > 0) ++por_rotulo[std::min<int32_t>(mapa.data[i], 8)];

@@ -273,6 +273,43 @@ sementes, ele discorda em uns 100 pixels de 300 mil. Os dois são florestas
 diferença fica só na zona de empate, onde Meyer decide pelo vizinho que vem
 primeiro na hora de tirar da fila e a IFT pelo primeiro que conquistou.
 
+## Modo bench
+
+O bench roda a cadeia de um projeto sobre um dataset, cronometra e mede contra
+o gabarito. O dataset é um arquivo de lista, um item por linha:
+
+```
+# imagem        gabarito       sementes (opcional)
+img/a1.png      gt/a1.png      sem/a1.png
+img/a2.png      gt/a2.png
+"com espaço/a3.png" gt/a3.png
+```
+
+Os caminhos são relativos à pasta da lista. No gabarito, qualquer pixel
+diferente de zero é objeto. O mapa de sementes, quando vem, substitui os traços
+de todo estágio `sementes` da cadeia, com o valor de cada pixel como rótulo (1
+objeto, 2 fundo, 0 nada), que é o que deixa rodar IFT, OIFT, graph cut e random
+walker num dataset sem pintar imagem por imagem.
+
+O estágio avaliado vira máscara: rótulo igual ao do objeto (1, por padrão), ou
+escalar a partir de 0.5. Sai IoU, Dice e boundary F-score (borda de um lado a
+até a tolerância, 2 pixels por padrão, da borda do outro), o tempo da cadeia
+inteira e o do estágio com as entradas dele, e com repetições fica a mediana do
+tempo. O cache da IFT é zerado antes de cada repetição, senão a diferencial
+cronometraria nada.
+
+Pela linha de comando, sem janela:
+
+```
+./aresta bench projeto.aresta lista.txt --estagio 4 --repeticoes 5 --saida resultado.csv
+```
+
+O CSV vai pra saída padrão (ou pro `--saida`), o andamento e as médias vão pro
+erro padrão. Pela interface, `Ferramentas > Bench` roda a cadeia do documento
+aberto sobre a lista, numa cópia, sem mexer no que está na tela, e mostra a
+tabela e as médias com o botão de copiar e salvar o CSV. A análise e os gráficos
+ficam pro Python.
+
 ## Componentes e descritores
 
 `Ferramentas > Componentes` lista as regiões do estágio, deixa filtrar por área
@@ -572,10 +609,10 @@ Feito:
 - [x] IFT diferencial, com a floresta guardada entre execuções
 - [x] OIFT com polaridade, conferida contra a energia ótima
 - [x] Felzenszwalb-Huttenlocher, graph cut (Boykov-Kolmogorov) e random walker
+- [x] modo bench pela linha de comando e pela interface, com IoU, Dice e boundary F-score
 
 Falta:
 
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
-- [ ] modo bench: rodar sobre dataset, cronometrar, medir
 
 Desenvolvido no Ubuntu 24.04.
