@@ -75,6 +75,8 @@ add_executable(aresta
     src/region_growing.cpp
     src/regions.cpp
     src/restore.cpp
+    src/seeds.cpp
+    src/seeds_window.cpp
     src/segment.cpp
     src/sheet.cpp
     src/sheet_window.cpp

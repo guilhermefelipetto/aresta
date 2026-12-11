@@ -41,3 +41,6 @@ std::unique_ptr<unsigned char[]> to_display_rgba8(const Value& value, Colormap c
 // Escalar vira cor pelo mapa escolhido, virando estágio da cadeia em vez de só
 // jeito de exibir.
 Image pseudo_color(MapView<float> scalar, Colormap map);
+
+// Cor de exibição de um rótulo, a mesma no canvas e no overlay do pincel.
+void label_color(int32_t label, unsigned char* rgb);

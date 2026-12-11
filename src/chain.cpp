@@ -403,6 +403,21 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
         return make_scalar(
             morphology(in[0]->scalar.view(), adjacency, op->operation, op->height));
     }
+    if (const auto* op = std::get_if<SeedsOp>(&params)) {
+        Map<int32_t> mapa = rasterize_seeds(op->seeds, in[0]->width(), in[0]->height());
+        long long por_rotulo[9] = {};
+        for (std::size_t i = 0; i < mapa.count(); ++i) {
+            if (mapa.data[i] > 0) ++por_rotulo[std::min<int32_t>(mapa.data[i], 8)];
+        }
+        std::string texto = std::to_string(op->seeds.active) + " traços";
+        for (int k = 1; k <= 8; ++k) {
+            if (por_rotulo[k] > 0) {
+                texto += ", " + std::to_string(por_rotulo[k]) + " px de " + std::to_string(k);
+            }
+        }
+        *note = texto;
+        return make_label(std::move(mapa));
+    }
     if (const auto* op = std::get_if<BilateralOp>(&params)) {
         return in[0]->kind == ValueKind::Scalar
                    ? make_scalar(bilateral(in[0]->scalar.view(), op->sigma_s, op->sigma_r))
@@ -754,6 +769,8 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, SeedsOp>) {
+                return {"sementes", 1, {ValueKind::Color}, ValueKind::Label, Poly::Any};
             } else if constexpr (std::is_same_v<T, BilateralOp>) {
                 return {"bilateral", 1, {ValueKind::Color}, ValueKind::Color, Poly::ColorOrScalar};
             } else if constexpr (std::is_same_v<T, NonLocalMeansOp>) {
@@ -1251,6 +1268,8 @@ std::string stage_summary(const OpParams& params) {
             std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
                           op->radius);
         }
+    } else if (const auto* op = std::get_if<SeedsOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%d traços", op->seeds.active);
     } else if (const auto* op = std::get_if<BilateralOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "sigma %.1f px, %.3f de valor", op->sigma_s,
                       op->sigma_r);

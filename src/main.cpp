@@ -24,6 +24,7 @@
 #include "chain_panel.h"
 #include "components_window.h"
 #include "curve_window.h"
+#include "seeds_window.h"
 #include "dialog.h"
 #include "export_window.h"
 #include "histogram_window.h"
@@ -90,6 +91,7 @@ int main(int argc, char** argv) {
     HistogramWindow histogram_window;
     CurveWindow curve_window;
     ComponentsWindow components_window;
+    SeedsWindow seeds_window;
     ExportWindow export_window;
     SheetWindow sheet_window;
 
@@ -128,6 +130,7 @@ int main(int argc, char** argv) {
         kernel_window.editing = -1;
         curve_window.editing = -1;
         components_window.editing = -1;
+        seeds_window.editing = -1;
         histogram_window.seen_revision = -1;
         components_window.seen_revision = -1;
         sheet_window.items.clear();
@@ -331,6 +334,7 @@ int main(int argc, char** argv) {
                 ImGui::MenuItem("Histograma...", nullptr, &histogram_window.open);
                 ImGui::MenuItem("Curva...", nullptr, &curve_window.open);
                 ImGui::MenuItem("Componentes...", nullptr, &components_window.open);
+                ImGui::MenuItem("Sementes...", nullptr, &seeds_window.open);
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Janela")) {
@@ -653,6 +657,8 @@ int main(int argc, char** argv) {
                     attach_curve_window(curve_window, app, app.edit_request);
                 } else if (std::get_if<ComponentsOp>(&params)) {
                     attach_components_window(components_window, app, app.edit_request);
+                } else if (std::get_if<SeedsOp>(&params)) {
+                    attach_seeds_window(seeds_window, app, app.edit_request);
                 }
             }
             app.edit_request = -1;
@@ -690,7 +696,9 @@ int main(int argc, char** argv) {
                 ImGui::EndTabBar();
             }
         }
+        prepare_seed_painting(seeds_window, app);
         draw_canvas(app.canvas, app.texture);
+        draw_seed_overlay(seeds_window, app);
         ImGui::End();
         ImGui::PopStyleVar();
 
@@ -723,6 +731,7 @@ int main(int argc, char** argv) {
         draw_histogram_window(histogram_window, app);
         draw_curve_window(curve_window, app);
         draw_components_window(components_window, app);
+        draw_seeds_window(seeds_window, app);
         draw_export_window(export_window, app);
         draw_sheet_window(sheet_window, app);
 

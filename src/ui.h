@@ -7,7 +7,7 @@
 // Sobe quando o conjunto de painéis muda (nome novo, painel novo, painel que
 // sumiu). O arquivo de layout carrega o número no nome, então uma versão antiga
 // simplesmente não é lida e o layout de fábrica volta a valer.
-constexpr int layout_version = 3;
+constexpr int layout_version = 4;
 
 // ~/.config/aresta/layout-N.ini, com o diretório criado. Guardar no home em vez
 // de no diretório de trabalho evita largar imgui.ini onde a pessoa rodou.

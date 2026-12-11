@@ -159,6 +159,23 @@ argumento espalha aquilo. A local escapa disso dando mapeamentos diferentes em
 lugares diferentes. O estágio `equalizar` faz o mesmo aviso a partir de um
 quarto.
 
+## Sementes
+
+O estágio `sementes` é onde o pincel escreve. A entrada só dá o tamanho, e a
+saída é um mapa de rótulos que qualquer estágio de rótulo aceita: `crescer
+região`, `watershed`, `distância à amostra`, e a IFT quando ela chegar.
+`Ferramentas > Sementes`, ou o botão `Pintar...` no estágio, abre o pincel:
+rótulo (1 é objeto, 2 é fundo, e há mais quatro), raio, apagar, e o overlay
+por cima da imagem com opacidade ajustável. Com o pincel ligado, o botão
+esquerdo pinta e o do meio arrasta.
+
+As sementes são guardadas como a lista de traços, na ordem em que foram
+feitos, e não como imagem pintada. Desfazer e refazer andam nessa lista, com
+`Ctrl+Z` e `Ctrl+Shift+Z`, e ela vai inteira pro `.aresta`, um traço por
+linha. É essa ordem que a IFT diferencial vai consumir: cada traço novo diz o
+que entrou e o que saiu desde a última execução. O traço só entra no estágio
+quando o botão solta, então a cadeia não reavalia a cada quadro do arrasto.
+
 ## Componentes e descritores
 
 `Ferramentas > Componentes` lista as regiões do estágio, deixa filtrar por área
@@ -453,10 +470,11 @@ Feito:
 - [x] curva na luminosidade de outro espaço, segmentação por amostra de cor
 - [x] morfologia com elemento não-plano e granulometria
 - [x] bilateral, non-local means, filtro guiado e superpixels SLIC
+- [x] pincel de sementes com histórico de traços, salvo no projeto
 
 Falta:
 
-- [ ] pincel de semente, IFT e OIFT sobre a imagem
+- [ ] IFT e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
 
