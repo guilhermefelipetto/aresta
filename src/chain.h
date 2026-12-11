@@ -7,6 +7,7 @@
 #include "convolve.h"
 #include "cooccurrence.h"
 #include "geometry.h"
+#include "ift.h"
 #include "metrics.h"
 #include "fft.h"
 #include "region_growing.h"
@@ -280,6 +281,19 @@ struct SlicOp {
 // Sementes pintadas à mão. A entrada só dá o tamanho; a saída é o mapa de
 // rótulos dos traços valendo.
 struct SeedsOp { SeedSet seeds; };
+// O que da floresta vai pra saída. Rótulo, raiz e predecessor saem como
+// rótulo (a raiz pelo índice do pixel, o predecessor pela direção), e o custo
+// sai escalar.
+enum class ForestOutput { Label, Cost, Root, Pred };
+struct IftOp {
+    PathFunction function = PathFunction::Fmax;
+    ArcWeight arc = ArcWeight::Target;
+    int levels = 1024;
+    int base = 0;
+    float radius = 1.5f;
+    Tiebreak tiebreak = Tiebreak::Fifo;
+    ForestOutput output = ForestOutput::Label;
+};
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -326,7 +340,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
                               SplitMergeOp, SampleDistanceOp, GranulometryOp, BilateralOp,
-                              NonLocalMeansOp, GuidedOp, SlicOp, SeedsOp>;
+                              NonLocalMeansOp, GuidedOp, SlicOp, SeedsOp, IftOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

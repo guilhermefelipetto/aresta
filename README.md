@@ -176,6 +176,34 @@ linha. É essa ordem que a IFT diferencial vai consumir: cada traço novo diz o
 que entrou e o que saiu desde a última execução. O traço só entra no estágio
 quando o botão solta, então a cadeia não reavalia a cada quadro do arrasto.
 
+## IFT
+
+O estágio `IFT` recebe um peso escalar e um estágio de sementes e devolve a
+floresta de caminhos ótimos: o rótulo, o custo, a raiz de cada pixel ou a
+direção do predecessor, à escolha. O motor é um só (`src/ift.h`), e cada
+algoritmo da família entra com duas funções pequenas, o peso do arco e a
+extensão do custo do caminho. Com custo inteiro a fila é de baldes, circular,
+com tantos baldes quanto o maior peso de arco mais um, então cada operação é
+O(1): a imagem de teste, 736 x 414 com 8 vizinhos, sai em uns 10 ms.
+
+O peso é quantizado em níveis (1024 por padrão) entre o mínimo e o máximo do
+estágio de entrada. O arco pode pesar o nível no destino, a média dos dois
+lados ou a diferença absoluta, mais uma base fixa por arco, e o caminho custa o
+máximo dos arcos (fmax) ou a soma (fsum). Nível no destino com fmax, sobre um
+gradiente, é o watershed por marcadores; diferença com fsum e base 1 é a
+distância geodésica pelo contraste.
+
+O desempate entre pixels de mesmo custo (FIFO ou LIFO) é parâmetro porque muda
+a resposta. Num platô com duas sementes, o FIFO divide pelo Voronoi e o LIFO
+deixa uma semente tomar quase tudo.
+
+O estágio `watershed` continua sendo o de Meyer, com linhas divisórias e
+máscara, e não passa pelo motor. Comparado com a IFT por fmax nas mesmas
+sementes, ele discorda em uns 100 pixels de 300 mil. Os dois são florestas
+ótimas: em todo pixel, o rótulo que cada um escolheu tem o custo mínimo, e a
+diferença fica só na zona de empate, onde Meyer decide pelo vizinho que vem
+primeiro na hora de tirar da fila e a IFT pelo primeiro que conquistou.
+
 ## Componentes e descritores
 
 `Ferramentas > Componentes` lista as regiões do estágio, deixa filtrar por área
@@ -471,10 +499,11 @@ Feito:
 - [x] morfologia com elemento não-plano e granulometria
 - [x] bilateral, non-local means, filtro guiado e superpixels SLIC
 - [x] pincel de sementes com histórico de traços, salvo no projeto
+- [x] motor da IFT com fila de baldes, fmax e fsum, desempate FIFO ou LIFO
 
 Falta:
 
-- [ ] IFT e OIFT sobre a imagem
+- [ ] IFT diferencial e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
 

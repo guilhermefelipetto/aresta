@@ -217,6 +217,7 @@ bool draw_operation_items(App& app) {
         {"Binário", "granulometria", GranulometryOp{}, "um estágio escalar"},
         {"Binário", "SLIC", SlicOp{}, "um estágio de cor"},
         {"Binário", "sementes", SeedsOp{}, "um estágio qualquer, só pelo tamanho"},
+        {"Binário", "IFT", IftOp{}, "um peso escalar e sementes de rótulo"},
 
         {"Geometria", "redimensionar", ResizeOp{}, "um estágio qualquer"},
         {"Geometria", "girar", RotateOp{}, "um estágio qualquer"},
@@ -1183,6 +1184,46 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                         if (op->height > 0.0f) {
                             apoio("calota esférica: vale a altura no centro e zero na borda");
                         }
+                    }
+                } else if (auto* op = std::get_if<IftOp>(&stage.params)) {
+                    int fn = static_cast<int>(op->function);
+                    if (ImGui::Combo("##p", &fn, "fmax\0fsum\0")) {
+                        op->function = static_cast<PathFunction>(fn);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int arc = static_cast<int>(op->arc);
+                    if (ImGui::Combo("##a", &arc,
+                                     "arco: valor no destino\0arco: média dos dois\0"
+                                     "arco: diferença\0")) {
+                        op->arc = static_cast<ArcWeight>(arc);
+                        dirty = true;
+                    }
+                    apoio(op->function == PathFunction::Fmax && op->arc == ArcWeight::Target
+                              ? "fmax com o valor no destino é o watershed por marcadores"
+                              : op->function == PathFunction::Fsum
+                                    ? "fsum soma o peso de cada arco: distância geodésica"
+                                    : "fmax: o caminho custa o pior arco que atravessa");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##n", &op->levels, 16, 65536, "%d níveis",
+                                              ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##b", &op->base, 0, 64, "base %d por arco");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##r", &op->radius, 1.0f, 3.0f, "raio %.2f");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int tie = static_cast<int>(op->tiebreak);
+                    if (ImGui::Combo("##t", &tie, "empate FIFO\0empate LIFO\0")) {
+                        op->tiebreak = static_cast<Tiebreak>(tie);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int saida = static_cast<int>(op->output);
+                    if (ImGui::Combo("##s", &saida,
+                                     "saída: rótulo\0saída: custo\0saída: raiz\0"
+                                     "saída: predecessor\0")) {
+                        op->output = static_cast<ForestOutput>(saida);
+                        dirty = true;
                     }
                 } else if (std::get_if<SeedsOp>(&stage.params)) {
                     if (ImGui::Button("Pintar...", ImVec2(-1.0f, 0.0f))) {
