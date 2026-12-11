@@ -178,6 +178,7 @@ bool draw_operation_items(App& app) {
 
         {"Frequência", "espectro", SpectrumOp{}, "um estágio de cor ou escalar"},
         {"Frequência", "filtro de frequência", FreqFilterOp{}, "um estágio de cor ou escalar"},
+        {"Frequência", "notch", NotchOp{}, "um estágio de cor ou escalar"},
         {"Frequência", "degradar", DegradeOp{}, "um estágio de cor ou escalar"},
         {"Frequência", "restaurar", RestoreOp{}, "um estágio de cor ou escalar"},
 
@@ -655,6 +656,45 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<NotchOp>(&stage.params)) {
+                    NotchSet& n = op->notches;
+                    dirty |= ImGui::SliderInt("##p", &n.count, 1, kMaxNotches, "%d pares");
+                    for (int k = 0; k < n.count; ++k) {
+                        ImGui::PushID(k);
+                        ImGui::SetNextItemWidth(-1.0f);
+                        float centro[2] = {n.u[k], n.v[k]};
+                        if (ImGui::DragFloat2("##c", centro, 0.1f, -512.0f, 512.0f, "%.1f")) {
+                            n.u[k] = centro[0];
+                            n.v[k] = centro[1];
+                            dirty = true;
+                        }
+                        ImGui::PopID();
+                    }
+                    apoio("centro em ciclos pela imagem, a unidade do ruído periódico; o "
+                          "simétrico entra junto");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##r", &n.radius, 0.2f, 40.0f, "raio %.1f ciclos",
+                                                ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int shape = static_cast<int>(n.shape);
+                    if (ImGui::Combo("##f", &shape, "ideal\0Butterworth\0gaussiano\0")) {
+                        n.shape = static_cast<FreqShape>(shape);
+                        dirty = true;
+                    }
+                    if (n.shape == FreqShape::Butterworth) {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        dirty |= ImGui::SliderInt("##o", &n.order, 1, 8, "ordem %d");
+                    }
+                    dirty |= ImGui::Checkbox("passar em vez de rejeitar", &n.pass);
+                    if (n.pass) {
+                        apoio("sobra só o padrão que a rejeição tiraria");
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int pad = static_cast<int>(op->pad);
+                    if (ImGui::Combo("##pad", &pad, "borda: espelhar\0borda: zero\0")) {
+                        op->pad = static_cast<Pad>(pad);
+                        dirty = true;
+                    }
                 } else if (auto* op = std::get_if<TemplateMatchOp>(&stage.params)) {
                     dirty |= ImGui::SliderInt("##p", &op->peaks, 1, 20, "%d picos no resumo");
                     apoio("o gabarito sai de um recorte; um pico apaga em volta a área do "

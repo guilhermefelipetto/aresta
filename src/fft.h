@@ -39,6 +39,37 @@ Map<float> spectrum_magnitude(const Spectrum& spectrum, bool logarithmic);
 void apply_freq_filter(Spectrum& spectrum, FreqShape shape, FreqKind kind, float cutoff,
                        int order, float width);
 
+// Notch: cada centro vem em ciclos pela imagem original, a mesma unidade do
+// ruído periódico, e entra junto com o simétrico, porque o espectro de um sinal
+// real é conjugado em torno da origem. O raio também é em ciclos. Rejeitar é o
+// produto dos passa-altas de cada par; passar é o complemento, e serve pra ver
+// o padrão que a rejeição tira.
+constexpr int kMaxNotches = 4;
+struct NotchSet {
+    int count = 1;
+    float u[kMaxNotches] = {24.0f, 0.0f, 0.0f, 0.0f};
+    float v[kMaxNotches] = {0.0f, 16.0f, 0.0f, 0.0f};
+    float radius = 3.0f;
+    FreqShape shape = FreqShape::Butterworth;
+    int order = 4;
+    bool pass = false;
+};
+void apply_notch(Spectrum& spectrum, const NotchSet& notches);
+
+// Os picos mais fortes do espectro fora de um raio em volta da origem, em
+// ciclos pela imagem e só da metade de cima, porque a outra é o simétrico.
+// É o que diz onde pôr o notch.
+struct SpectrumPeak {
+    float u = 0.0f;
+    float v = 0.0f;
+    float magnitude = 0.0f;
+};
+std::vector<SpectrumPeak> spectrum_peaks(const Spectrum& spectrum, float min_radius, int count);
+
+Map<float> notch_filter(MapView<float> scalar, const NotchSet& notches, Pad pad,
+                        std::vector<SpectrumPeak>* peaks);
+Image notch_filter(ImageView image, const NotchSet& notches, Pad pad);
+
 // Atalhos que fazem a ida, o filtro e a volta. Em cor, canal por canal.
 Image filter_frequency(ImageView image, FreqShape shape, FreqKind kind, float cutoff, int order,
                        float width, Pad pad);
