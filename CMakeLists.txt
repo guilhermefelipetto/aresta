@@ -72,6 +72,7 @@ add_executable(aresta
     src/morphology.cpp
     src/ops.cpp
     src/project.cpp
+    src/region_growing.cpp
     src/regions.cpp
     src/restore.cpp
     src/segment.cpp

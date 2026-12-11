@@ -117,6 +117,34 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         return make_color(filter_frequency(in[0]->color.view(), op->shape, op->kind, op->cutoff,
                                            op->order, op->width, op->pad));
     }
+    if (const auto* op = std::get_if<RegionGrowOp>(&params)) {
+        const Value& imagem = *in[0];
+        const Value& sementes = *in[1];
+        if (imagem.width() != sementes.width() || imagem.height() != sementes.height()) {
+            *note = "imagem e sementes de tamanhos diferentes";
+            return {};
+        }
+        int regioes = 0;
+        Map<int32_t> saida = region_grow(imagem.scalar.view(), sementes.label.view(),
+                                         adjacency_by_radius(op->radius), op->threshold, op->rule,
+                                         op->keep_seed_label, &regioes);
+        long long fora = 0;
+        for (std::size_t i = 0; i < saida.count(); ++i) fora += saida.data[i] == 0;
+        char aviso[96];
+        std::snprintf(aviso, sizeof(aviso), "%d regiões, %.1f%% dos pixels sem região", regioes,
+                      100.0 * static_cast<double>(fora) / static_cast<double>(saida.count()));
+        *note = aviso;
+        return make_label(std::move(saida));
+    }
+    if (const auto* op = std::get_if<SplitMergeOp>(&params)) {
+        int folhas = 0;
+        int regioes = 0;
+        Map<int32_t> saida =
+            split_merge(in[0]->scalar.view(), op->max_sigma, op->min_size, &folhas, &regioes);
+        *note = std::to_string(folhas) + " folhas na divisão, " + std::to_string(regioes) +
+                " regiões depois da fusão";
+        return make_label(std::move(saida));
+    }
     if (const auto* op = std::get_if<NotchOp>(&params)) {
         if (in[0]->kind == ValueKind::Color) {
             return make_color(notch_filter(in[0]->color.view(), op->notches, op->pad));
@@ -650,6 +678,11 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, RegionGrowOp>) {
+                return {"crescer região", 2, {ValueKind::Scalar, ValueKind::Label},
+                        ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, SplitMergeOp>) {
+                return {"dividir e fundir", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, NotchOp>) {
                 return {"notch", 1, {ValueKind::Color}, ValueKind::Color, Poly::ColorOrScalar};
             } else if constexpr (std::is_same_v<T, TemplateMatchOp>) {
@@ -1069,6 +1102,9 @@ const char* input_label(const OpParams& params, int k) {
     if (std::get_if<TemplateMatchOp>(&params)) {
         return k == 0 ? "imagem" : "gabarito";
     }
+    if (std::get_if<RegionGrowOp>(&params)) {
+        return k == 0 ? "imagem" : "sementes";
+    }
     if (std::get_if<ReconstructOp>(&params)) {
         return k == 0 ? "marcador" : "máscara";
     }
@@ -1129,6 +1165,13 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<RegionGrowOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "até %.3f da %s, raio %.2f", op->threshold,
+                      op->rule == GrowRule::SeedMean ? "média da semente" : "média corrente",
+                      op->radius);
+    } else if (const auto* op = std::get_if<SplitMergeOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "desvio até %.3f, bloco mínimo %d", op->max_sigma,
+                      op->min_size);
     } else if (const auto* op = std::get_if<NotchOp>(&params)) {
         const NotchSet& n = op->notches;
         std::string texto = n.pass ? "passa" : "rejeita";

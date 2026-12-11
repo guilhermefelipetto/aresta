@@ -9,6 +9,7 @@
 #include "geometry.h"
 #include "metrics.h"
 #include "fft.h"
+#include "region_growing.h"
 #include "regions.h"
 #include "restore.h"
 #include "segment.h"
@@ -142,6 +143,17 @@ struct HoughCirclesOp {
 struct WatershedOp {
     float radius = 1.5f;
     bool lines = true;
+};
+
+struct RegionGrowOp {
+    float radius = 1.5f;
+    float threshold = 0.1f;
+    GrowRule rule = GrowRule::SeedMean;
+    bool keep_seed_label = false;
+};
+struct SplitMergeOp {
+    float max_sigma = 0.05f;
+    int min_size = 4;
 };
 
 struct ReconstructOp { float radius = 1.5f; };
@@ -280,7 +292,8 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               HoughAccumulatorOp, HoughLinesOp, HoughCirclesOp, WatershedOp,
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
-                              WaveletShrinkOp, TemplateMatchOp, NotchOp>;
+                              WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
+                              SplitMergeOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;
