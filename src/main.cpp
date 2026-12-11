@@ -26,6 +26,7 @@
 #include "bench.h"
 #include "bench_window.h"
 #include "glip_bridge.h"
+#include "graph.h"
 #include "curve_window.h"
 #include "seeds_window.h"
 #include "dialog.h"
@@ -41,6 +42,9 @@ int main(int argc, char** argv) {
     // precisa de tela pra isso.
     if (argc > 1 && std::strcmp(argv[1], "bench") == 0) {
         return run_bench_cli(argc, argv);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "grafo") == 0) {
+        return run_graph_cli(argc, argv);
     }
     if (argc > 1 && std::strcmp(argv[1], "comparar-glip") == 0) {
 #ifdef ARESTA_WITH_GLIP

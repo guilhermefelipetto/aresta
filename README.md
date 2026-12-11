@@ -330,6 +330,50 @@ aberto sobre a lista, numa cópia, sem mexer no que está na tela, e mostra a
 tabela e as médias com o botão de copiar e salvar o CSV. A análise e os gráficos
 ficam pro Python.
 
+## Grafo em arquivo
+
+A IFT anda sobre um grafo implícito, os pixels e a vizinhança deles. Pra
+estudar um algoritmo num grafo de dez vértices, ou levar o grafo de uma imagem
+pra outro programa, ele precisa existir por extenso. O modelo é o da glip:
+arcos dirigidos com peso inteiro, peso inteiro também no vértice, e grafo não
+dirigido guardando cada aresta uma vez. O vértice tem ainda posição e rótulo,
+que é a semente, com 0 pra nenhuma.
+
+São dois formatos. O de texto, `.grafo`, é pra grafo de estudo, que se escreve
+na mão e se compara em diff:
+
+```
+grafo 1
+dirigido 0
+# v índice x y peso rótulo
+v 0 100 100 0 1
+v 1 300 100 0 0
+v 2 300 300 0 2
+# a origem destino peso
+a 0 1 4
+a 1 2 1
+a 0 2 5
+```
+
+A aresta é a linha `a u v w` do DIMACS, com o vértice contado a partir do 0, e
+o índice do vértice vai escrito pra quem lê achar o vértice que a aresta cita.
+O binário, qualquer outra extensão (`.grafob` por costume), é pra grafo de
+imagem: cabeçalho e uma coluna contígua por campo, em little-endian. Grafo de
+imagem guarda a grade e não guarda posição, que sai do índice do pixel. A
+ordem dos arcos vai junto nos dois, porque é a ordem em que o algoritmo visita
+os vizinhos e decide o empate FIFO.
+
+```bash
+./aresta grafo imagem.png imagem.grafob --raio 1.5 --arco diferenca --niveis 256
+./aresta grafo imagem.grafob imagem.grafo
+./aresta grafo estudo.grafo estudo.grafob
+```
+
+Da imagem, o grafo é o mesmo que o estágio IFT monta: um vértice por pixel, com
+o nível da luminância de peso, e um arco por vizinho, pesado como lá. A imagem
+de teste, 736 x 414 com 8 vizinhos, dá 2,4 milhões de arcos: 30 MB em binário,
+lidos em 450 ms do texto e em 20 ms do binário.
+
 ## Componentes e descritores
 
 `Ferramentas > Componentes` lista as regiões do estágio, deixa filtrar por área
@@ -633,6 +677,7 @@ Feito:
 
 Falta:
 
+- [x] grafo em arquivo, em texto e binário
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 
 Desenvolvido no Ubuntu 24.04.
