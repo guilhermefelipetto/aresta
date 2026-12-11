@@ -211,6 +211,7 @@ bool draw_operation_items(App& app) {
         {"Binário", "reconstruir", ReconstructOp{}, "dois estágios de rótulo"},
         {"Binário", "componentes", ComponentsOp{}, "um estágio de rótulo, tipo threshold"},
         {"Binário", "distância", DistanceOp{}, "um estágio de rótulo"},
+        {"Binário", "granulometria", GranulometryOp{}, "um estágio escalar"},
 
         {"Geometria", "redimensionar", ResizeOp{}, "um estágio qualquer"},
         {"Geometria", "girar", RotateOp{}, "um estágio qualquer"},
@@ -1167,6 +1168,21 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                     }
                     ImGui::SetNextItemWidth(-1.0f);
                     dirty |= ImGui::SliderFloat("##raio", &op->radius, 1.0f, 6.0f, "raio %.2f");
+                    const int entrada =
+                        stage.inputs.empty() ? -1 : app.chain.index_of(stage.inputs[0]);
+                    if (entrada >= 0 && app.chain.kind_of(entrada) == ValueKind::Scalar) {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        dirty |= ImGui::SliderFloat("##altura", &op->height, 0.0f, 1.0f,
+                                                    op->height > 0.0f ? "calota %.3f"
+                                                                      : "elemento plano");
+                        if (op->height > 0.0f) {
+                            apoio("calota esférica: vale a altura no centro e zero na borda");
+                        }
+                    }
+                } else if (auto* op = std::get_if<GranulometryOp>(&stage.params)) {
+                    dirty |= ImGui::SliderInt("##p", &op->max_size, 1, 40, "até o tamanho %d");
+                    apoio("aberturas crescendo de um em um; o mapa diz em que tamanho cada "
+                          "pixel mais caiu, e a curva sai em copiar tabela");
                 } else if (!std::visit([](const auto& p) {
                                return std::is_empty_v<std::decay_t<decltype(p)>>;
                            }, stage.params)) {
@@ -1213,6 +1229,11 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 aviso(stage.error.c_str());
             } else if (!stage.note.empty()) {
                 apoio(stage.note.c_str());
+            }
+            if (stage.error.empty() && !stage.table.empty()) {
+                if (ImGui::SmallButton("copiar tabela")) {
+                    ImGui::SetClipboardText(stage.table.c_str());
+                }
             }
 
             ImGui::Unindent();

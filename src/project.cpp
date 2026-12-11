@@ -78,7 +78,8 @@ namespace {
     X(NotchOp, "notch")                           \
     X(RegionGrowOp, "crescer-regiao")             \
     X(SplitMergeOp, "dividir-fundir")             \
-    X(SampleDistanceOp, "distancia-amostra")
+    X(SampleDistanceOp, "distancia-amostra")      \
+    X(GranulometryOp, "granulometria")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -318,6 +319,7 @@ template <class V> void campos(ConvolveOp& op, V& v) {
 template <class V> void campos(MorphologyOp& op, V& v) {
     v.enumeracao("operacao", op.operation, kMorph);
     v.campo("raio", op.radius);
+    v.campo("altura", op.height);
 }
 template <class V> void campos(ComponentsOp& op, V& v) {
     v.campo("raio", op.radius);
@@ -474,6 +476,7 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
 }
+template <class V> void campos(GranulometryOp& op, V& v) { v.campo("tamanho-maximo", op.max_size); }
 template <class V> void campos(SampleDistanceOp& op, V& v) {
     v.enumeracao("espaco", op.space, kSpace);
     v.enumeracao("metrica", op.metric, kSampleMetric);

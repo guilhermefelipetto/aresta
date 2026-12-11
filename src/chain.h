@@ -54,7 +54,10 @@ struct OverlayOp { float opacity = 0.5f; };
 struct MorphologyOp {
     Morph operation = Morph::Erode;
     float radius = 1.0f;
+    // Altura da calota no centro; zero é o elemento plano. Só vale pra escalar.
+    float height = 0.0f;
 };
+struct GranulometryOp { int max_size = 10; };
 struct DistanceOp {
     bool inside = true;
     Metric metric = Metric::Euclidean;
@@ -298,7 +301,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
-                              SplitMergeOp, SampleDistanceOp>;
+                              SplitMergeOp, SampleDistanceOp, GranulometryOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;
@@ -369,6 +372,10 @@ struct Stage {
     // Recado informativo do próprio operador, tipo o nível que o Otsu escolheu
     // ou quantas componentes saíram. Limpo a cada avaliação.
     std::string note;
+
+    // CSV que o operador entrega inteiro, quando o número importa mais que o
+    // mapa e não cabe no recado: a curva da granulometria, por exemplo.
+    std::string table;
 };
 
 struct Chain {

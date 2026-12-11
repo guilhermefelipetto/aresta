@@ -113,6 +113,30 @@ Map<T> run(MapView<T> src, const Adjacency& adjacency, Morph operation) {
     return Map<T>(src.width, src.height);
 }
 
+Map<float> weighted_filter(MapView<float> src, const Adjacency& adjacency,
+                           const std::vector<float>& heights, float center, bool maximum) {
+    Map<float> out(src.width, src.height);
+    const MapView<float> dst = out.view();
+    parallel_for(0, src.height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            for (int x = 0; x < src.width; ++x) {
+                float best = maximum ? src.at(x, y) + center : src.at(x, y) - center;
+                for (std::size_t k = 0; k < adjacency.offsets.size(); ++k) {
+                    const Adjacency::Offset& o = adjacency.offsets[k];
+                    // A dilatação lê f(x - s): com a calota simétrica dá na
+                    // mesma, mas o sinal fica certo pra quando não for.
+                    const int sx = std::clamp(x + (maximum ? -o.dx : o.dx), 0, src.width - 1);
+                    const int sy = std::clamp(y + (maximum ? -o.dy : o.dy), 0, src.height - 1);
+                    const float v = maximum ? src.at(sx, sy) + heights[k] : src.at(sx, sy) - heights[k];
+                    best = maximum ? std::max(best, v) : std::min(best, v);
+                }
+                dst.at(x, y) = best;
+            }
+        }
+    });
+    return out;
+}
+
 }  // namespace
 
 Map<float> morphology(MapView<float> src, const Adjacency& adjacency, Morph operation) {
@@ -503,4 +527,82 @@ Map<int32_t> thinning(MapView<int32_t> labels, Thin kind, int iterations) {
         }
     }
     return atual;
+}
+
+Map<float> morphology(MapView<float> src, const Adjacency& adjacency, Morph operation,
+                      float height) {
+    if (height == 0.0f) {
+        return morphology(src, adjacency, operation);
+    }
+    const float r = std::max(adjacency.radius, 1e-3f);
+    std::vector<float> h;
+    h.reserve(adjacency.offsets.size());
+    for (const Adjacency::Offset& o : adjacency.offsets) {
+        const float d = std::hypot(static_cast<float>(o.dx), static_cast<float>(o.dy)) / r;
+        h.push_back(height * std::sqrt(std::max(0.0f, 1.0f - d * d)));
+    }
+    const auto erode = [&](MapView<float> m) { return weighted_filter(m, adjacency, h, height, false); };
+    const auto dilate = [&](MapView<float> m) { return weighted_filter(m, adjacency, h, height, true); };
+    const auto diff = [](MapView<float> a, MapView<float> b) {
+        Map<float> out(a.width, a.height);
+        for (int y = 0; y < a.height; ++y) {
+            for (int x = 0; x < a.width; ++x) out.view().at(x, y) = a.at(x, y) - b.at(x, y);
+        }
+        return out;
+    };
+    switch (operation) {
+        case Morph::Erode: return erode(src);
+        case Morph::Dilate: return dilate(src);
+        case Morph::Open: { Map<float> e = erode(src); return dilate(e.view()); }
+        case Morph::Close: { Map<float> d = dilate(src); return erode(d.view()); }
+        case Morph::Gradient: { Map<float> d = dilate(src); Map<float> e = erode(src); return diff(d.view(), e.view()); }
+        case Morph::TopHat: { Map<float> e = erode(src); Map<float> o = dilate(e.view()); return diff(src, o.view()); }
+        case Morph::BlackHat: { Map<float> d = dilate(src); Map<float> c = erode(d.view()); return diff(c.view(), src); }
+    }
+    return Map<float>(src.width, src.height);
+}
+
+Map<float> granulometry(MapView<float> src, int max_size, std::vector<double>* surface) {
+    max_size = std::clamp(max_size, 1, 64);
+    const Adjacency cruz = adjacency_by_radius(1.0f);
+    const Adjacency quadrado = adjacency_by_radius(1.5f);
+    const auto soma = [](MapView<float> m) {
+        double s = 0.0;
+        for (int y = 0; y < m.height; ++y) {
+            for (int x = 0; x < m.width; ++x) s += m.at(x, y);
+        }
+        return s;
+    };
+
+    Map<float> tamanho(src.width, src.height);
+    Map<float> maior_queda(src.width, src.height);
+    std::fill(tamanho.data.get(), tamanho.data.get() + tamanho.count(), 0.0f);
+    std::fill(maior_queda.data.get(), maior_queda.data.get() + maior_queda.count(), 0.0f);
+    std::vector<double> area{soma(src)};
+
+    Map<float> anterior(src.width, src.height);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) anterior.view().at(x, y) = src.at(x, y);
+    }
+    for (int n = 1; n <= max_size; ++n) {
+        // Abertura de tamanho n: n erosões e n dilatações com o elementar.
+        Map<float> m = morphology(src, cruz, Morph::Erode);
+        for (int k = 1; k < n; ++k) {
+            m = morphology(m.view(), (k % 2) ? quadrado : cruz, Morph::Erode);
+        }
+        for (int k = 0; k < n; ++k) {
+            m = morphology(m.view(), (k % 2) ? quadrado : cruz, Morph::Dilate);
+        }
+        area.push_back(soma(m.view()));
+        for (std::size_t i = 0; i < m.count(); ++i) {
+            const float queda = anterior.data[i] - m.data[i];
+            if (queda > maior_queda.data[i]) {
+                maior_queda.data[i] = queda;
+                tamanho.data[i] = static_cast<float>(n);
+            }
+        }
+        anterior = std::move(m);
+    }
+    if (surface) *surface = area;
+    return tamanho;
 }
