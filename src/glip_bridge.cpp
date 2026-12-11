@@ -75,6 +75,82 @@ Map<int32_t> glip_oift(int width, int height, const std::vector<int32_t>& weight
 
 namespace {
 
+// Rótulo, custo e predecessor vêm da glip; a raiz ela não guarda, então sai
+// subindo pelo predecessor.
+Forest rodar_ift_glip(glip::ImageGraph::sImageGraph* g, PathFunction function,
+                      MapView<int32_t> seeds) {
+    const int width = g->ncols;
+    const int height = g->nrows;
+    const int n = width * height;
+    sImage32* label = glip::Image32::Create(width, height);
+    sImage32* cost = glip::Image32::Create(width, height);
+    sImage32* pred = glip::Image32::Create(width, height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int32_t s = seeds.at(x, y);
+            label->data[y * width + x] = s > 0 ? s : NIL;
+        }
+    }
+    if (function == PathFunction::Fsum) {
+        glip::ift::IFT_fsum(g, nullptr, label, cost, pred);
+    } else {
+        glip::ift::IFT_fmax(g, nullptr, label, cost, pred);
+    }
+
+    Forest f = empty_forest(width, height);
+    for (int i = 0; i < n; ++i) {
+        f.label.data[i] = label->data[i] == NIL ? 0 : label->data[i];
+        f.cost.data[i] = cost->data[i];
+        f.pred.data[i] = pred->data[i] == NIL ? -1 : pred->data[i];
+        f.conquered += cost->data[i] != INT_MAX;
+    }
+    std::vector<int> caminho;
+    for (int p = 0; p < n; ++p) {
+        if (f.cost.data[p] == kInfiniteCost || f.root.data[p] >= 0) continue;
+        int r = p;
+        while (f.root.data[r] < 0 && f.pred.data[r] >= 0) {
+            caminho.push_back(r);
+            r = f.pred.data[r];
+        }
+        const int raiz = f.root.data[r] >= 0 ? f.root.data[r] : r;
+        f.root.data[r] = raiz;
+        for (int q : caminho) f.root.data[q] = raiz;
+        caminho.clear();
+    }
+    glip::Image32::Destroy(&label);
+    glip::Image32::Destroy(&cost);
+    glip::Image32::Destroy(&pred);
+    return f;
+}
+
+}  // namespace
+
+Forest glip_ift(const std::vector<int32_t>& level, int width, int height, const ImageCost& c,
+                MapView<int32_t> seeds, const Adjacency& adjacency) {
+    const int levels = std::clamp(c.levels, 2, 65536);
+    const int base = std::max(0, c.base);
+    // O Destroy do grafo libera a adjacência junto.
+    glip::ImageGraph::sImageGraph* g =
+        glip::ImageGraph::Create(width, height, adjacencia_glip(adjacency));
+    g->Wmax = max_arc_weight(c.arc, levels, base);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int p = y * width + x;
+            for (std::size_t i = 0; i < adjacency.offsets.size(); ++i) {
+                const int qx = x + adjacency.offsets[i].dx;
+                const int qy = y + adjacency.offsets[i].dy;
+                if (qx < 0 || qy < 0 || qx >= width || qy >= height) continue;
+                g->n_link[p][i + 1] = arc_weight(level, c.arc, base, p, qy * width + qx);
+            }
+        }
+    }
+    Forest f = rodar_ift_glip(g, c.function, seeds);
+    glip::ImageGraph::Destroy(&g);
+    return f;
+}
+
+namespace {
+
 struct Caso {
     std::string nome;
     int width = 0;
@@ -85,31 +161,94 @@ struct Caso {
 };
 
 struct Resultado {
-    long long diferentes = 0;
-    long long energia_aresta = 0;
-    long long energia_glip = 0;
+    long long rotulo = 0;
+    long long custo = 0;
+    long long predecessor = 0;
     double ms_aresta = 0.0;
     double ms_glip = 0.0;
 };
 
-Resultado comparar(const Caso& c, float percent, float raio) {
-    const Adjacency adj = adjacency_by_radius(raio);
-    Resultado r;
-    const auto t0 = std::chrono::steady_clock::now();
-    const Forest nosso =
-        oift(c.width, c.height, c.peso, c.intensidade, percent, c.sementes.view(), adj,
-             Tiebreak::Fifo);
-    const auto t1 = std::chrono::steady_clock::now();
-    const Map<int32_t> dela =
-        glip_oift(c.width, c.height, c.peso, c.intensidade, percent, c.sementes.view(), adj);
-    const auto t2 = std::chrono::steady_clock::now();
-    r.ms_aresta = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    r.ms_glip = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    for (std::size_t i = 0; i < dela.count(); ++i) {
-        r.diferentes += nosso.label.data[i] != dela.data[i];
+struct Metodo {
+    PathFunction function = PathFunction::Oift;
+    ArcWeight arc = ArcWeight::AbsDiff;
+    int base = 0;
+    float percent = 0.0f;
+    // Monta o grafo com o construtor da glip em vez dos nossos pesos, o que
+    // confere a conta do peso junto com o algoritmo.
+    bool grafo_da_glip = false;
+};
+
+std::string descricao(const Metodo& m) {
+    char b[96];
+    if (m.function == PathFunction::Oift) {
+        std::snprintf(b, sizeof(b), "OIFT %.1f%%", m.percent);
+    } else {
+        std::snprintf(b, sizeof(b), "%s %s%s%s", path_function_name(m.function),
+                      arc_weight_name(m.arc), m.base ? " + 1" : "",
+                      m.grafo_da_glip ? " (grafo da glip)" : "");
     }
-    r.energia_aresta = oift_energy(nosso.label.view(), c.peso, c.intensidade, percent, adj);
-    r.energia_glip = oift_energy(dela.view(), c.peso, c.intensidade, percent, adj);
+    return b;
+}
+
+Resultado comparar(const Caso& c, const Metodo& m, float raio) {
+    const Adjacency adj = adjacency_by_radius(raio);
+    const auto agora = [] { return std::chrono::steady_clock::now(); };
+    const auto ms = [](auto a, auto b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    Resultado r;
+    if (m.function == PathFunction::Oift) {
+        const auto t0 = agora();
+        const Forest nosso = oift(c.width, c.height, c.peso, c.intensidade, m.percent,
+                                  c.sementes.view(), adj, Tiebreak::Fifo);
+        const auto t1 = agora();
+        const Map<int32_t> dela = glip_oift(c.width, c.height, c.peso, c.intensidade, m.percent,
+                                            c.sementes.view(), adj);
+        const auto t2 = agora();
+        r.ms_aresta = ms(t0, t1);
+        r.ms_glip = ms(t1, t2);
+        for (std::size_t i = 0; i < dela.count(); ++i) {
+            r.rotulo += nosso.label.data[i] != dela.data[i];
+        }
+        return r;
+    }
+
+    // Diferença e destino andam sobre a intensidade; soma e média, sobre o
+    // peso, como o ByWeightImage.
+    const bool sobre_peso = m.arc == ArcWeight::Sum || m.arc == ArcWeight::Mean;
+    const std::vector<int32_t>& nivel = sobre_peso ? c.peso : c.intensidade;
+    int32_t maior = 1;
+    for (int32_t v : nivel) maior = std::max(maior, v);
+    const ImageCost custo{m.function, m.arc, maior + 1, m.base};
+
+    const auto t0 = agora();
+    Forest nosso = empty_forest(c.width, c.height);
+    std::vector<SeedChange> sementes;
+    for (std::size_t i = 0; i < c.sementes.count(); ++i) {
+        if (c.sementes.data[i] > 0) sementes.push_back({static_cast<int>(i), c.sementes.data[i]});
+    }
+    ift_update_on_levels(nosso, nivel, custo, adj, {}, sementes, Tiebreak::Fifo);
+    const auto t1 = agora();
+    Forest dela;
+    if (m.grafo_da_glip) {
+        sImage32* img = para_glip(c.width, c.height, nivel);
+        glip::ImageGraph::sImageGraph* g =
+            m.arc == ArcWeight::Sum ? glip::ImageGraph::ByWeightImage(img, raio)
+                                    : glip::ImageGraph::ByEuclideanDistance(img, raio);
+        dela = rodar_ift_glip(g, m.function, c.sementes.view());
+        glip::ImageGraph::Destroy(&g);
+        glip::Image32::Destroy(&img);
+    } else {
+        dela = glip_ift(nivel, c.width, c.height, custo, c.sementes.view(), adj);
+    }
+    const auto t2 = agora();
+    r.ms_aresta = ms(t0, t1);
+    r.ms_glip = ms(t1, t2);
+    for (std::size_t i = 0; i < dela.label.count(); ++i) {
+        r.rotulo += nosso.label.data[i] != dela.label.data[i];
+        r.custo += nosso.cost.data[i] != dela.cost.data[i];
+        r.predecessor += nosso.pred.data[i] != dela.pred.data[i];
+    }
     return r;
 }
 
@@ -209,17 +348,28 @@ int run_glip_comparison(int argc, char** argv) {
         }
     }
 
+    std::vector<Metodo> metodos;
+    for (float per : {-100.0f, -50.0f, -12.5f, 0.0f, 33.3f, 50.0f, 100.0f}) {
+        metodos.push_back({PathFunction::Oift, ArcWeight::AbsDiff, 0, per, false});
+    }
+    for (PathFunction fn : {PathFunction::Fmax, PathFunction::Fsum}) {
+        metodos.push_back({fn, ArcWeight::AbsDiff, 1, 0.0f, true});
+        metodos.push_back({fn, ArcWeight::Sum, 1, 0.0f, true});
+        metodos.push_back({fn, ArcWeight::Target, 0, 0.0f, false});
+        metodos.push_back({fn, ArcWeight::Mean, 0, 0.0f, false});
+    }
+
     long long falhas = 0;
-    std::printf("%-14s %6s %5s %10s %10s %10s %9s %9s\n", "caso", "per", "raio", "diferem",
-                "energia", "glip", "ms", "ms glip");
+    std::printf("%-11s %-40s %4s %8s %8s %8s %8s %8s\n", "caso", "método", "raio", "rótulo",
+                "custo", "pred", "ms", "ms glip");
     for (const Caso& c : casos) {
-        for (float raio : {1.0f, 1.5f}) {
-            for (float per : {-100.0f, -50.0f, -12.5f, 0.0f, 33.3f, 50.0f, 100.0f}) {
-                const Resultado r = comparar(c, per, raio);
-                falhas += r.diferentes > 0;
-                std::printf("%-14s %6.1f %5.1f %10lld %10lld %10lld %9.2f %9.2f\n", c.nome.c_str(),
-                            per, raio, r.diferentes, r.energia_aresta, r.energia_glip, r.ms_aresta,
-                            r.ms_glip);
+        for (const Metodo& m : metodos) {
+            for (float raio : {1.0f, 1.5f}) {
+                const Resultado r = comparar(c, m, raio);
+                falhas += r.rotulo + r.custo + r.predecessor > 0;
+                std::printf("%-11s %-40s %4.1f %8lld %8lld %8lld %8.2f %8.2f\n", c.nome.c_str(),
+                            descricao(m).c_str(), raio, r.rotulo, r.custo, r.predecessor,
+                            r.ms_aresta, r.ms_glip);
             }
         }
     }
@@ -227,21 +377,27 @@ int run_glip_comparison(int argc, char** argv) {
     std::mt19937 gerador(20261211);
     std::uniform_real_distribution<float> per_aleatorio(-100.0f, 100.0f);
     const float raios[] = {1.0f, 1.5f, 2.0f, 2.3f};
-    const int sorteados = 500;
+    const int sorteados = 1500;
     long long falhas_sorteadas = 0;
     for (int i = 0; i < sorteados; ++i) {
         const Caso c = caso_aleatorio(gerador, i);
-        // Metade com polaridade inteira, metade quebrada, que é onde o
-        // truncamento pega.
-        float per = per_aleatorio(gerador);
-        if (i % 2 == 0) per = std::round(per);
+        Metodo m;
+        m.function = static_cast<PathFunction>(i % 3);
+        // Na OIFT, metade com polaridade inteira e metade quebrada, que é onde
+        // o truncamento pega.
+        m.percent = per_aleatorio(gerador);
+        if (i % 2 == 0) m.percent = std::round(m.percent);
+        m.arc = static_cast<ArcWeight>(gerador() % 4);
+        m.base = static_cast<int>(gerador() % 3);
+        m.grafo_da_glip = (m.arc == ArcWeight::AbsDiff || m.arc == ArcWeight::Sum) && m.base == 1
+                          && gerador() % 2;
         const float raio = raios[gerador() % 4];
-        const Resultado r = comparar(c, per, raio);
-        if (r.diferentes > 0) {
+        const Resultado r = comparar(c, m, raio);
+        if (r.rotulo + r.custo + r.predecessor > 0) {
             if (falhas_sorteadas < 5) {
-                std::printf("%s (%dx%d, per %.3f, raio %.1f): %lld pixels diferem, energia %lld e %lld\n",
-                            c.nome.c_str(), c.width, c.height, per, raio, r.diferentes,
-                            r.energia_aresta, r.energia_glip);
+                std::printf("%s (%dx%d, %s, raio %.1f): rótulo %lld, custo %lld, pred %lld\n",
+                            c.nome.c_str(), c.width, c.height, descricao(m).c_str(), raio,
+                            r.rotulo, r.custo, r.predecessor);
             }
             ++falhas_sorteadas;
         }
@@ -249,7 +405,7 @@ int run_glip_comparison(int argc, char** argv) {
     std::printf("%d casos sorteados, %lld com diferença\n", sorteados, falhas_sorteadas);
     falhas += falhas_sorteadas;
     if (falhas == 0) {
-        std::printf("a OIFT do aresta bate com a da glip em todos os casos\n");
+        std::printf("o aresta bate com a glip em todos os casos\n");
     } else {
         std::printf("%lld casos com diferença\n", falhas);
     }

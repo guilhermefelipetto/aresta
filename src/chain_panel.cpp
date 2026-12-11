@@ -1243,17 +1243,12 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                                                     : "sem orientação: IFT-SC");
                         apoio("rótulo 1 é o objeto, o resto é fundo; o arco pesa a soma do "
                               "peso nas duas pontas, orientado pela intensidade");
-                        if (glip_available()) {
-                            dirty |= ImGui::Checkbox("usar a da glip", &op->glip);
-                            apoio(op->glip ? "a glip só faz rótulo com FIFO; fora disso roda a nossa"
-                                           : "roda a implementação do aresta");
-                        }
                     } else {
                         ImGui::SetNextItemWidth(-1.0f);
                         int arc = static_cast<int>(op->arc);
                         if (ImGui::Combo("##a", &arc,
                                          "arco: valor no destino\0arco: média dos dois\0"
-                                         "arco: diferença\0")) {
+                                         "arco: diferença\0arco: soma dos dois\0")) {
                             op->arc = static_cast<ArcWeight>(arc);
                             dirty = true;
                         }
@@ -1278,11 +1273,23 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                         op->tiebreak = static_cast<Tiebreak>(tie);
                         dirty = true;
                     }
-                    ImGui::BeginDisabled(op->function == PathFunction::Oift);
+                    if (glip_available()) {
+                        dirty |= ImGui::Checkbox("usar a da glip", &op->glip);
+                        apoio(!op->glip ? "roda a implementação do aresta"
+                              : op->function == PathFunction::Oift
+                                  ? "a OIFT da glip só dá rótulo com FIFO; fora disso roda a nossa"
+                                  : "a glip só desempata por FIFO; com LIFO roda a nossa");
+                    }
+                    const bool pela_glip = glip_available() && op->glip
+                                           && op->tiebreak == Tiebreak::Fifo
+                                           && op->function != PathFunction::Oift;
+                    ImGui::BeginDisabled(op->function == PathFunction::Oift || pela_glip);
                     dirty |= ImGui::Checkbox("diferencial", &op->differential);
                     ImGui::EndDisabled();
                     apoio(op->function == PathFunction::Oift
                               ? "na OIFT é sempre do zero"
+                          : pela_glip
+                              ? "a glip roda sempre do zero"
                           : op->differential
                               ? "só refaz o que as sementes novas mudaram; no empate, quem chegou antes fica"
                               : "toda execução do zero, o resultado só depende das sementes de agora");

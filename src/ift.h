@@ -216,7 +216,7 @@ Forest ift(int width, int height, const Adjacency& adjacency, MapView<int32_t> s
 // arco, orientado sempre do objeto pro fundo, e o rótulo 1 é o objeto. Ela não
 // passa pelo ImageCost: tem entrada de intensidade própria, ver `oift`.
 enum class PathFunction { Fmax, Fsum, Oift };
-enum class ArcWeight { Target, Mean, AbsDiff };
+enum class ArcWeight { Target, Mean, AbsDiff, Sum };
 
 const char* path_function_name(PathFunction f);
 const char* arc_weight_name(ArcWeight w);
@@ -230,6 +230,11 @@ struct ImageCost {
     int levels = 1024;
     int base = 0;
 };
+
+// Peso do arco de p pra q sobre os níveis. Diferença com base 1 é o grafo
+// ByEuclideanDistance da glip, e soma com base 1 é o ByWeightImage.
+int32_t arc_weight(const std::vector<int32_t>& level, ArcWeight arc, int base, int p, int q);
+int max_arc_weight(ArcWeight arc, int levels, int base);
 
 // A IFT sobre a imagem: o peso do arco sai do nível no destino, da média dos
 // dois lados ou da diferença absoluta, mais `base` por arco, e o custo estende
