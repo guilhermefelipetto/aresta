@@ -7,6 +7,7 @@
 #include <random>
 #include <string>
 
+#include "graph_algorithms.h"
 #include "ift.h"
 #include "morphology.h"
 
@@ -149,7 +150,68 @@ Forest glip_ift(const std::vector<int32_t>& level, int width, int height, const 
     return f;
 }
 
+void glip_graph_ift(const Graph& graph, const std::vector<int32_t>& seeds, PathFunction function,
+                    std::vector<int32_t>* label, std::vector<int32_t>* cost) {
+    const int n = static_cast<int>(graph.vertices.size());
+    const bool orientada = function == PathFunction::Oift;
+    std::vector<int> rotulo(static_cast<std::size_t>(n));
+    for (int p = 0; p < n; ++p) {
+        const int32_t s = seeds[static_cast<std::size_t>(p)];
+        // Na OIFT em grafo a glip trata só o rótulo 0 como fundo.
+        rotulo[static_cast<std::size_t>(p)] = s <= 0 ? NIL : (orientada ? (s == 1 ? 1 : 0) : s);
+    }
+    std::vector<int> custo(static_cast<std::size_t>(n), 0);
+    // Sem arco nenhum, o GetMaximumArc dela devolve INT_MIN e a fila não
+    // nasce; aí só as sementes têm rótulo, e é isso que fica.
+    if (!graph.edges.empty()) {
+        // Os arcos entram na mesma ordem das nossas listas de saída.
+        const GraphArcs a = graph_arcs(graph);
+        glip::Graph::sGraph* g = glip::Graph::Create(n, 4, nullptr);
+        for (int p = 0; p < n; ++p) {
+            for (int k = a.out_start[p]; k < a.out_start[p + 1]; ++k) {
+                glip::Graph::AddDirectedEdge(g, p, a.out_to[k], a.out_weight[k]);
+            }
+        }
+        if (orientada) {
+            glip::Graph::sGraph* t = glip::Graph::Transpose(g);
+            glip::ift::OIFT(g, t, nullptr, rotulo.data());
+            glip::Graph::Destroy(&t);
+        } else {
+            glip::ift::IFT_fmax(g, nullptr, rotulo.data(), custo.data());
+        }
+        glip::Graph::Destroy(&g);
+    } else {
+        for (int p = 0; p < n; ++p) custo[static_cast<std::size_t>(p)] = rotulo[static_cast<std::size_t>(p)] == NIL ? INT_MAX : 0;
+    }
+    label->assign(static_cast<std::size_t>(n), 0);
+    for (int p = 0; p < n; ++p) {
+        const int v = rotulo[static_cast<std::size_t>(p)];
+        (*label)[static_cast<std::size_t>(p)] = v == NIL ? 0 : (orientada ? (v > 0 ? 1 : 2) : v);
+    }
+    if (cost) cost->assign(custo.begin(), custo.end());
+}
+
 namespace {
+
+// Grafo pequeno com pesos de poucos valores, arco paralelo e laço de vez em
+// quando: o que um grafo de estudo desenhado na mão pode ter.
+Graph grafo_aleatorio(std::mt19937& gerador) {
+    Graph g;
+    g.directed = gerador() % 2;
+    const int n = 1 + static_cast<int>(gerador() % 60);
+    g.vertices.resize(static_cast<std::size_t>(n));
+    const int m = static_cast<int>(gerador() % static_cast<unsigned>(4 * n + 1));
+    const int pesos = 1 + static_cast<int>(gerador() % 12);
+    for (int i = 0; i < m; ++i) {
+        g.edges.push_back({static_cast<int32_t>(gerador() % n), static_cast<int32_t>(gerador() % n),
+                           static_cast<int32_t>(gerador() % pesos)});
+    }
+    const int quantas = 1 + static_cast<int>(gerador() % 6);
+    for (int k = 0; k < quantas; ++k) {
+        g.vertices[gerador() % n].label = k == 0 ? 1 : (k == 1 ? 2 : 1 + static_cast<int>(gerador() % 3));
+    }
+    return g;
+}
 
 struct Caso {
     std::string nome;
@@ -404,6 +466,40 @@ int run_glip_comparison(int argc, char** argv) {
     }
     std::printf("%d casos sorteados, %lld com diferença\n", sorteados, falhas_sorteadas);
     falhas += falhas_sorteadas;
+
+    // Grafo em arquivo: a fmax confere rótulo e custo; a OIFT, quem é objeto,
+    // porque a glip junta todo o fundo num rótulo só.
+    const int grafos = 3000;
+    long long falhas_grafo = 0;
+    for (int i = 0; i < grafos; ++i) {
+        const Graph g = grafo_aleatorio(gerador);
+        const PathFunction fn = i % 2 ? PathFunction::Oift : PathFunction::Fmax;
+        const std::vector<int32_t> sementes = graph_seeds(g);
+        Forest nosso;
+        std::string erro;
+        graph_ift(g, sementes, fn, Tiebreak::Fifo, false, &nosso, &erro);
+        std::vector<int32_t> rotulo, custo;
+        glip_graph_ift(g, sementes, fn, &rotulo, &custo);
+        long long diferem = 0;
+        for (std::size_t p = 0; p < rotulo.size(); ++p) {
+            const int32_t a = nosso.label.data[p];
+            if (fn == PathFunction::Oift) {
+                diferem += (a == 1) != (rotulo[p] == 1) || (a > 0) != (rotulo[p] > 0);
+            } else {
+                diferem += a != rotulo[p] || nosso.cost.data[p] != custo[p];
+            }
+        }
+        if (diferem > 0) {
+            if (falhas_grafo < 5) {
+                std::printf("grafo %d (%zu vértices, %zu arestas, %s, %s): %lld vértices diferem\n", i,
+                            g.vertices.size(), g.edges.size(), g.directed ? "dirigido" : "não dirigido",
+                            path_function_name(fn), diferem);
+            }
+            ++falhas_grafo;
+        }
+    }
+    std::printf("%d grafos sorteados, %lld com diferença\n", grafos, falhas_grafo);
+    falhas += falhas_grafo;
     if (falhas == 0) {
         std::printf("o aresta bate com a glip em todos os casos\n");
     } else {

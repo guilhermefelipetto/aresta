@@ -20,6 +20,10 @@ struct Forest {
     // Quantos pixels saíram da fila na última execução. Na diferencial é o
     // tamanho da região que foi refeita.
     long long conquered = 0;
+    // Ordem em que os pixels saíram da fila, pro passo a passo. Só é gravada
+    // quando pedida.
+    bool record_order = false;
+    std::vector<int> order;
 };
 
 constexpr int32_t kInfiniteCost = INT32_MAX;
@@ -50,29 +54,24 @@ Forest empty_forest(int width, int height);
 // infinito e a fronteira dela entra na fila com o custo que já tinha, pra as
 // árvores vizinhas reconquistarem o espaço. Semente que só trocou de rótulo
 // vem nas duas listas.
-template <class Weight, class Extend>
-void ift_update(Forest& f, const Adjacency& adjacency, const std::vector<int>& removed,
-                const std::vector<SeedChange>& added, int max_arc, Weight weight, Extend extend,
-                Tiebreak tiebreak) {
-    const int width = f.cost.width;
-    const int height = f.cost.height;
+//
+// `vizinhos(p, visita)` chama visita(q) pra cada vizinho de p, na ordem que o
+// desempate FIFO vai seguir. Na imagem é a adjacência sobre a grade; no grafo
+// em arquivo, a lista de arcos.
+//
+// `follow_children` é a regra da diferencial em que o filho segue o pai mesmo
+// sem baixar de custo. Do zero ela só dispara com arco paralelo, dois arcos
+// de p pra q, e aí faria o segundo sobrescrever o primeiro; o grafo em arquivo
+// pode ter isso e desliga.
+template <class Neighbors, class Weight, class Extend>
+void ift_update_with(Forest& f, Neighbors vizinhos, const std::vector<int>& removed,
+                     const std::vector<SeedChange>& added, int max_arc, Weight weight,
+                     Extend extend, Tiebreak tiebreak, bool follow_children = true) {
     const std::size_t n = f.cost.count();
     int32_t* cost = f.cost.data.get();
     int32_t* root = f.root.data.get();
     int32_t* pred = f.pred.data.get();
     int32_t* label = f.label.data.get();
-
-    const auto vizinhos = [&](int p, auto&& visita) {
-        const int px = p % width;
-        const int py = p / width;
-        for (const Adjacency::Offset& o : adjacency.offsets) {
-            const int qx = px + o.dx;
-            const int qy = py + o.dy;
-            if (qx >= 0 && qy >= 0 && qx < width && qy < height) {
-                visita(qy * width + qx);
-            }
-        }
-    };
 
     // Entrada inicial da fila, com custo qualquer. A fila circular só aceita
     // até max_arc acima do nível atual, então essas esperam ordenadas e vão
@@ -170,8 +169,9 @@ void ift_update(Forest& f, const Adjacency& adjacency, const std::vector<int>& r
         }
         feito[p] = 1;
         ++f.conquered;
+        if (f.record_order) f.order.push_back(p);
         vizinhos(p, [&](int q) {
-            if (pred[q] == p) {
+            if (follow_children && pred[q] == p) {
                 // Filho de p segue p mesmo sem baixar de custo: é por aqui que
                 // o rótulo novo desce pela árvore. Se o filho já tinha saído
                 // da fila nesse nível, com o rótulo velho, ele volta.
@@ -196,6 +196,26 @@ void ift_update(Forest& f, const Adjacency& adjacency, const std::vector<int>& r
             }
         });
     }
+}
+
+template <class Weight, class Extend>
+void ift_update(Forest& f, const Adjacency& adjacency, const std::vector<int>& removed,
+                const std::vector<SeedChange>& added, int max_arc, Weight weight, Extend extend,
+                Tiebreak tiebreak) {
+    const int width = f.cost.width;
+    const int height = f.cost.height;
+    const auto vizinhos = [&](int p, auto&& visita) {
+        const int px = p % width;
+        const int py = p / width;
+        for (const Adjacency::Offset& o : adjacency.offsets) {
+            const int qx = px + o.dx;
+            const int qy = py + o.dy;
+            if (qx >= 0 && qy >= 0 && qx < width && qy < height) {
+                visita(qy * width + qx);
+            }
+        }
+    };
+    ift_update_with(f, vizinhos, removed, added, max_arc, weight, extend, tiebreak);
 }
 
 template <class Weight, class Extend>
