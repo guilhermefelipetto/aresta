@@ -411,15 +411,59 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
             return {};
         }
         const Adjacency adj = adjacency_by_radius(op->radius);
-        Forest f = ift_on_image(imagem.scalar.view(), sementes.label.view(), adj, op->function,
-                                op->arc, op->levels, op->base, op->tiebreak);
+        const ImageCost custo{op->function, op->arc, op->levels, op->base};
+        IftCache& c = *op->cache;
+        std::vector<int32_t> niveis = quantize_levels(imagem.scalar.view(), op->levels);
+        const int W = imagem.width();
+        const int H = imagem.height();
+        const bool aproveita = op->differential && c.valid && c.seeds.width == W
+                               && c.seeds.height == H && c.cost.function == custo.function
+                               && c.cost.arc == custo.arc && c.cost.levels == custo.levels
+                               && c.cost.base == custo.base && c.radius == op->radius
+                               && c.tiebreak == op->tiebreak && c.levels == niveis;
+        std::vector<int> removidas;
+        std::vector<SeedChange> novas;
+        if (aproveita) {
+            seed_changes(c.seeds.view(), sementes.label.view(), removidas, novas);
+        } else {
+            Map<int32_t> vazio(W, H);
+            vazio.fill(0);
+            seed_changes(vazio.view(), sementes.label.view(), removidas, novas);
+            c.forest = empty_forest(W, H);
+            c.levels = std::move(niveis);
+            c.cost = custo;
+            c.radius = op->radius;
+            c.tiebreak = op->tiebreak;
+        }
+        ift_update_on_levels(c.forest, c.levels, custo, adj, removidas, novas, op->tiebreak);
+        c.seeds = Map<int32_t>(W, H);
+        std::copy_n(sementes.label.data.get(), c.seeds.count(), c.seeds.data.get());
+        c.valid = true;
+
+        const Forest& floresta = c.forest;
+        const auto copia = [](const Map<int32_t>& m) {
+            Map<int32_t> r(m.width, m.height);
+            std::copy_n(m.data.get(), m.count(), r.data.get());
+            return r;
+        };
+        Forest f;
+        f.cost = copia(floresta.cost);
+        f.root = copia(floresta.root);
+        f.pred = copia(floresta.pred);
+        f.label = copia(floresta.label);
         int32_t maior = 0;
         for (std::size_t i = 0; i < f.cost.count(); ++i) {
             if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
         }
-        char aviso[128];
-        std::snprintf(aviso, sizeof(aviso), "%lld de %zu pixels conquistados, custo máximo %d",
-                      f.conquered, f.cost.count(), maior);
+        char aviso[160];
+        if (aproveita) {
+            std::snprintf(aviso, sizeof(aviso),
+                          "diferencial: refez %lld pixels (%.1f%%), custo máximo %d",
+                          floresta.conquered, 100.0 * floresta.conquered / f.cost.count(), maior);
+        } else {
+            std::snprintf(aviso, sizeof(aviso), "do zero: %lld de %zu pixels, custo máximo %d",
+                          floresta.conquered, f.cost.count(), maior);
+        }
         *note = aviso;
         switch (op->output) {
             case ForestOutput::Label:

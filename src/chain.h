@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -285,6 +286,19 @@ struct SeedsOp { SeedSet seeds; };
 // rótulo (a raiz pelo índice do pixel, o predecessor pela direção), e o custo
 // sai escalar.
 enum class ForestOutput { Label, Cost, Root, Pred };
+
+// A floresta da última execução e o que a produziu. Se só as sementes mudaram,
+// a próxima parte daqui em vez de refazer a imagem inteira.
+struct IftCache {
+    bool valid = false;
+    ImageCost cost;
+    float radius = 0.0f;
+    Tiebreak tiebreak = Tiebreak::Fifo;
+    std::vector<int32_t> levels;
+    Map<int32_t> seeds;
+    Forest forest;
+};
+
 struct IftOp {
     PathFunction function = PathFunction::Fmax;
     ArcWeight arc = ArcWeight::Target;
@@ -293,6 +307,13 @@ struct IftOp {
     float radius = 1.5f;
     Tiebreak tiebreak = Tiebreak::Fifo;
     ForestOutput output = ForestOutput::Label;
+    // A diferencial dá uma floresta ótima, mas na zona de empate o rótulo
+    // depende da ordem em que as sementes vieram. Desligado, toda execução é
+    // do zero e o resultado só depende das sementes de agora.
+    bool differential = true;
+    // Compartilhado entre cópias do estágio. Não tem problema: o cache guarda
+    // as próprias sementes e confere tudo antes de servir.
+    std::shared_ptr<IftCache> cache = std::make_shared<IftCache>();
 };
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };

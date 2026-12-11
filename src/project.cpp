@@ -536,6 +536,7 @@ template <class V> void campos(IftOp& op, V& v) {
     v.campo("raio", op.radius);
     v.enumeracao("empate", op.tiebreak, kTiebreak);
     v.enumeracao("saida", op.output, kForestOutput);
+    v.campo("diferencial", op.differential);
 }
 template <class V> void campos(SeedsOp& op, V& v) { v.tracos(op.seeds); }
 template <class V> void campos(BilateralOp& op, V& v) {

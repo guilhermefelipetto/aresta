@@ -197,6 +197,21 @@ O desempate entre pixels de mesmo custo (FIFO ou LIFO) é parâmetro porque muda
 a resposta. Num platô com duas sementes, o FIFO divide pelo Voronoi e o LIFO
 deixa uma semente tomar quase tudo.
 
+A floresta fica guardada no estágio entre uma avaliação e outra. Se o peso e
+os parâmetros não mudaram, só as sementes, a IFT é diferencial: as árvores das
+sementes que saíram voltam a custo infinito, a fronteira delas e as sementes
+novas entram na fila, e só a região afetada é refeita. Na imagem de teste, um
+traço novo refaz uns 2% dos pixels, em menos de 1 ms, contra 9 ms do zero. O
+recado do estágio diz quantos pixels cada execução refez.
+
+O custo sai igual ao da IFT do zero em todo pixel, e o rótulo de cada pixel
+tem sempre o custo mínimo. O que pode mudar é o rótulo na zona de empate, onde
+mais de uma semente chega com o mesmo custo: a diferencial deixa o território
+com quem já estava, e a do zero reparte pela ordem de chegada na fila. Com
+fmax sobre fundo liso essa zona pode ser grande, então o resultado passa a
+depender da ordem em que as sementes foram pintadas. Desligando `diferencial`,
+toda execução é do zero e só as sementes de agora contam.
+
 O estágio `watershed` continua sendo o de Meyer, com linhas divisórias e
 máscara, e não passa pelo motor. Comparado com a IFT por fmax nas mesmas
 sementes, ele discorda em uns 100 pixels de 300 mil. Os dois são florestas
@@ -500,10 +515,11 @@ Feito:
 - [x] bilateral, non-local means, filtro guiado e superpixels SLIC
 - [x] pincel de sementes com histórico de traços, salvo no projeto
 - [x] motor da IFT com fila de baldes, fmax e fsum, desempate FIFO ou LIFO
+- [x] IFT diferencial, com a floresta guardada entre execuções
 
 Falta:
 
-- [ ] IFT diferencial e OIFT sobre a imagem
+- [ ] OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
 
