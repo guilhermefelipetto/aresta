@@ -17,6 +17,21 @@ struct Canvas {
     bool hovering = false;
     int hover_x = 0;
     int hover_y = 0;
+
+    // Com o pincel ligado o botão esquerdo pinta em vez de arrastar; o do
+    // meio continua arrastando. Quem pinta liga isso antes do quadro e lê de
+    // volta onde o mouse está, em pixel de imagem com fração.
+    bool paint_mode = false;
+    bool paint_down = false;
+    bool paint_released = false;
+    float paint_x = 0.0f;
+    float paint_y = 0.0f;
+
+    // Canto da imagem e do painel na tela, pra quem desenha por cima.
+    float image_x0 = 0.0f;
+    float image_y0 = 0.0f;
+    float area_x0 = 0.0f;
+    float area_y0 = 0.0f;
 };
 
 // Desenha dentro da janela ImGui atual, ocupando o que sobrou dela.

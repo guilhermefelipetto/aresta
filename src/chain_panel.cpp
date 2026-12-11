@@ -216,6 +216,7 @@ bool draw_operation_items(App& app) {
         {"Binário", "distância", DistanceOp{}, "um estágio de rótulo"},
         {"Binário", "granulometria", GranulometryOp{}, "um estágio escalar"},
         {"Binário", "SLIC", SlicOp{}, "um estágio de cor"},
+        {"Binário", "sementes", SeedsOp{}, "um estágio qualquer, só pelo tamanho"},
 
         {"Geometria", "redimensionar", ResizeOp{}, "um estágio qualquer"},
         {"Geometria", "girar", RotateOp{}, "um estágio qualquer"},
@@ -1183,6 +1184,11 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                             apoio("calota esférica: vale a altura no centro e zero na borda");
                         }
                     }
+                } else if (std::get_if<SeedsOp>(&stage.params)) {
+                    if (ImGui::Button("Pintar...", ImVec2(-1.0f, 0.0f))) {
+                        app.edit_request = stage.id;
+                    }
+                    apoio("o pincel abre em Ferramentas > Sementes");
                 } else if (auto* op = std::get_if<BilateralOp>(&stage.params)) {
                     dirty |= ImGui::SliderFloat("##p", &op->sigma_s, 0.5f, 10.0f, "sigma %.1f px");
                     ImGui::SetNextItemWidth(-1.0f);

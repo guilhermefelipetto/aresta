@@ -12,6 +12,7 @@
 #include "region_growing.h"
 #include "regions.h"
 #include "restore.h"
+#include "seeds.h"
 #include "segment.h"
 #include "slic.h"
 #include "smoothing.h"
@@ -276,6 +277,9 @@ struct SlicOp {
     float compactness = 10.0f;
     int iterations = 10;
 };
+// Sementes pintadas à mão. A entrada só dá o tamanho; a saída é o mapa de
+// rótulos dos traços valendo.
+struct SeedsOp { SeedSet seeds; };
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -322,7 +326,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
                               SplitMergeOp, SampleDistanceOp, GranulometryOp, BilateralOp,
-                              NonLocalMeansOp, GuidedOp, SlicOp>;
+                              NonLocalMeansOp, GuidedOp, SlicOp, SeedsOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

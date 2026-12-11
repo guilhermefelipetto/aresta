@@ -1,5 +1,6 @@
 #include "project.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -83,7 +84,8 @@ namespace {
     X(BilateralOp, "bilateral")                   \
     X(NonLocalMeansOp, "non-local-means")         \
     X(GuidedOp, "filtro-guiado")                  \
-    X(SlicOp, "slic")
+    X(SlicOp, "slic")                             \
+    X(SeedsOp, "sementes")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -173,6 +175,23 @@ struct Escritor {
         linha(nome, valor);
     }
 
+    // Um traço por linha: rótulo, raio, se apaga, e os pontos em seguida.
+    void tracos(const SeedSet& s) {
+        linha("ativos", std::to_string(s.active));
+        for (const SeedStroke& t : s.strokes) {
+            char cabeca[64];
+            std::snprintf(cabeca, sizeof(cabeca), "%d %.6g %d", t.label,
+                          static_cast<double>(t.radius), t.erase ? 1 : 0);
+            std::string valor = cabeca;
+            for (float p : t.points) {
+                char buffer[24];
+                std::snprintf(buffer, sizeof(buffer), " %.2f", static_cast<double>(p));
+                valor += buffer;
+            }
+            linha("traco", valor);
+        }
+    }
+
     void nucleo(const Kernel& k) {
         linha("kernel", std::to_string(k.width) + " " + std::to_string(k.height));
         for (int y = 0; y < k.height; ++y) {
@@ -252,6 +271,30 @@ struct Leitor {
             }
             v[i] = lido;
         }
+    }
+
+    void tracos(SeedSet& s) {
+        s.strokes.clear();
+        for (const auto& par : *bloco) {
+            if (par.first != "traco") {
+                continue;
+            }
+            std::istringstream fluxo(par.second);
+            SeedStroke t;
+            int apaga = 0;
+            if (!(fluxo >> t.label >> t.radius >> apaga)) {
+                continue;
+            }
+            t.erase = apaga != 0;
+            float v = 0.0f;
+            while (fluxo >> v) {
+                t.points.push_back(v);
+            }
+            s.strokes.push_back(std::move(t));
+        }
+        int ativos = static_cast<int>(s.strokes.size());
+        campo("ativos", ativos);
+        s.active = std::clamp(ativos, 0, static_cast<int>(s.strokes.size()));
     }
 
     void nucleo(Kernel& k) {
@@ -480,6 +523,7 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
 }
+template <class V> void campos(SeedsOp& op, V& v) { v.tracos(op.seeds); }
 template <class V> void campos(BilateralOp& op, V& v) {
     v.campo("sigma-espaco", op.sigma_s);
     v.campo("sigma-valor", op.sigma_r);

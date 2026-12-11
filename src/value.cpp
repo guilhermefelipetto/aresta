@@ -28,34 +28,6 @@ constexpr float colormaps[5][7][3] = {
      {1, 1, 1}},
 };
 
-// Cor por rótulo pela razão áurea: índices vizinhos caem longe no círculo de
-// matiz, que é o que faz regiões coladas ficarem distinguíveis.
-void label_color(int32_t label, unsigned char* rgb) {
-    if (label <= 0) {
-        rgb[0] = rgb[1] = rgb[2] = 0;
-        return;
-    }
-    const float hue = std::fmod(static_cast<float>(label) * 0.61803399f, 1.0f) * 6.0f;
-    const int sector = static_cast<int>(hue);
-    const float f = hue - static_cast<float>(sector);
-    const float v = 0.95f;
-    const float p = 0.25f;
-    const float q = v * (1.0f - 0.75f * f);
-    const float t = v * (1.0f - 0.75f * (1.0f - f));
-    float r = 0.0f, g = 0.0f, b = 0.0f;
-    switch (sector) {
-        case 0: r = v; g = t; b = p; break;
-        case 1: r = q; g = v; b = p; break;
-        case 2: r = p; g = v; b = t; break;
-        case 3: r = p; g = q; b = v; break;
-        case 4: r = t; g = p; b = v; break;
-        default: r = v; g = p; b = q; break;
-    }
-    rgb[0] = static_cast<unsigned char>(r * 255.0f);
-    rgb[1] = static_cast<unsigned char>(g * 255.0f);
-    rgb[2] = static_cast<unsigned char>(b * 255.0f);
-}
-
 }  // namespace
 
 void colormap_at(Colormap map, float t, float* rgb) {
@@ -239,4 +211,32 @@ std::unique_ptr<unsigned char[]> to_display_rgba8(const Value& value, Colormap c
         dst[3] = 255;
     }
     return out;
+}
+
+// Cor por rótulo pela razão áurea: índices vizinhos caem longe no círculo de
+// matiz, que é o que faz regiões coladas ficarem distinguíveis.
+void label_color(int32_t label, unsigned char* rgb) {
+    if (label <= 0) {
+        rgb[0] = rgb[1] = rgb[2] = 0;
+        return;
+    }
+    const float hue = std::fmod(static_cast<float>(label) * 0.61803399f, 1.0f) * 6.0f;
+    const int sector = static_cast<int>(hue);
+    const float f = hue - static_cast<float>(sector);
+    const float v = 0.95f;
+    const float p = 0.25f;
+    const float q = v * (1.0f - 0.75f * f);
+    const float t = v * (1.0f - 0.75f * (1.0f - f));
+    float r = 0.0f, g = 0.0f, b = 0.0f;
+    switch (sector) {
+        case 0: r = v; g = t; b = p; break;
+        case 1: r = q; g = v; b = p; break;
+        case 2: r = p; g = v; b = t; break;
+        case 3: r = p; g = q; b = v; break;
+        case 4: r = t; g = p; b = v; break;
+        default: r = v; g = p; b = q; break;
+    }
+    rgb[0] = static_cast<unsigned char>(r * 255.0f);
+    rgb[1] = static_cast<unsigned char>(g * 255.0f);
+    rgb[2] = static_cast<unsigned char>(b * 255.0f);
 }

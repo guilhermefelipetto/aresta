@@ -76,7 +76,12 @@ void draw_canvas(Canvas& canvas, const Texture& texture) {
     const bool hovered = ImGui::IsItemHovered();
     const ImGuiIO& io = ImGui::GetIO();
 
-    if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left) ||
+    const bool pintando = canvas.paint_mode && ImGui::IsItemActive()
+                          && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    canvas.paint_released = canvas.paint_down && !pintando;
+    canvas.paint_down = pintando;
+    const bool arrasta_esquerdo = !canvas.paint_mode && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+    if (ImGui::IsItemActive() && (arrasta_esquerdo ||
                                   ImGui::IsMouseDragging(ImGuiMouseButton_Middle))) {
         canvas.pan_x += io.MouseDelta.x;
         canvas.pan_y += io.MouseDelta.y;
@@ -100,6 +105,12 @@ void draw_canvas(Canvas& canvas, const Texture& texture) {
     const ImVec2 image_min(origin.x + canvas.pan_x, origin.y + canvas.pan_y);
     const ImVec2 image_max(image_min.x + texture.width * canvas.zoom,
                            image_min.y + texture.height * canvas.zoom);
+    canvas.image_x0 = image_min.x;
+    canvas.image_y0 = image_min.y;
+    canvas.area_x0 = origin.x;
+    canvas.area_y0 = origin.y;
+    canvas.paint_x = (io.MousePos.x - image_min.x) / canvas.zoom;
+    canvas.paint_y = (io.MousePos.y - image_min.y) / canvas.zoom;
 
     if (hovered) {
         const int px = static_cast<int>(std::floor((io.MousePos.x - image_min.x) / canvas.zoom));
