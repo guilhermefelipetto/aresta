@@ -207,6 +207,22 @@ sigma estimado pela mediana do HH do primeiro nível. Contra ruído gaussiano de
 sigma 0.05, o universal com db4 leva o RMSE de 0.0498 pra 0.0240 no duro e
 0.0286 no suave.
 
+## Notch
+
+O estágio `notch`, no grupo `Frequência`, rejeita ou passa até quatro pares de
+frequência posicionados, ideal, Butterworth ou gaussiano. O centro e o raio vêm
+em ciclos pela imagem, a mesma unidade do ruído periódico, e cada centro entra
+junto com o simétrico, porque o espectro de imagem real é conjugado em torno
+da origem. Passar em vez de rejeitar sobra só o padrão que a rejeição tiraria.
+Em escalar, o resumo lista os picos mais fortes da entrada fora da origem, que
+é o que diz onde pôr o notch.
+
+Com o ruído periódico do próprio programa, 24 por 16 ciclos e amplitude 0.2, o
+notch de raio 3 leva o RMSE de 0.100 pra 0.021, e o detector acha os picos em
+(23.7, 0) e (0, 16.2). O que sobra é vazamento: a FFT é radix-2, o lado é
+ampliado de 736 pra 1024, e 24 ciclos não fecham período no lado ampliado. Raio
+6 chega em 0.0176, levando mais da imagem junto.
+
 ## Correlação
 
 O estágio `correlação` recebe uma imagem e um gabarito, os dois escalares, e
@@ -357,6 +373,7 @@ Feito:
 - [x] textura por matriz de co-ocorrência
 - [x] pirâmide gaussiana e laplaciana, DWT 2D e denoising por limiar
 - [x] casamento por correlação normalizada
+- [x] notch posicionado pra ruído periódico
 
 Falta:
 

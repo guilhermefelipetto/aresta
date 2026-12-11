@@ -117,6 +117,21 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         return make_color(filter_frequency(in[0]->color.view(), op->shape, op->kind, op->cutoff,
                                            op->order, op->width, op->pad));
     }
+    if (const auto* op = std::get_if<NotchOp>(&params)) {
+        if (in[0]->kind == ValueKind::Color) {
+            return make_color(notch_filter(in[0]->color.view(), op->notches, op->pad));
+        }
+        std::vector<SpectrumPeak> picos;
+        Map<float> saida = notch_filter(in[0]->scalar.view(), op->notches, op->pad, &picos);
+        std::string texto = "picos da entrada em ciclos:";
+        for (const SpectrumPeak& p : picos) {
+            char pico[40];
+            std::snprintf(pico, sizeof(pico), " (%.1f, %.1f)", p.u, p.v);
+            texto += pico;
+        }
+        *note = texto;
+        return make_scalar(std::move(saida));
+    }
     if (const auto* op = std::get_if<TemplateMatchOp>(&params)) {
         const MapView<float> imagem = in[0]->scalar.view();
         const MapView<float> gabarito = in[1]->scalar.view();
@@ -635,6 +650,8 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, NotchOp>) {
+                return {"notch", 1, {ValueKind::Color}, ValueKind::Color, Poly::ColorOrScalar};
             } else if constexpr (std::is_same_v<T, TemplateMatchOp>) {
                 return {"correlação", 2, {ValueKind::Scalar, ValueKind::Scalar},
                         ValueKind::Scalar};
@@ -1112,6 +1129,16 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<NotchOp>(&params)) {
+        const NotchSet& n = op->notches;
+        std::string texto = n.pass ? "passa" : "rejeita";
+        for (int k = 0; k < std::clamp(n.count, 0, kMaxNotches); ++k) {
+            char centro[40];
+            std::snprintf(centro, sizeof(centro), " (%.1f, %.1f)", n.u[k], n.v[k]);
+            texto += centro;
+        }
+        std::snprintf(buffer, sizeof(buffer), "%s, %s, raio %.1f", texto.c_str(),
+                      freq_shape_name(n.shape), n.radius);
     } else if (const auto* op = std::get_if<TemplateMatchOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d picos", op->peaks);
     } else if (const auto* op = std::get_if<PyramidOp>(&params)) {

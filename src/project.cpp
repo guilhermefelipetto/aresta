@@ -74,7 +74,8 @@ namespace {
     X(PyramidOp, "piramide")                      \
     X(DwtOp, "dwt")                               \
     X(WaveletShrinkOp, "limiar-wavelet")          \
-    X(TemplateMatchOp, "correlacao")
+    X(TemplateMatchOp, "correlacao")              \
+    X(NotchOp, "notch")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -465,6 +466,16 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(NotchOp& op, V& v) {
+    v.campo("pares", op.notches.count);
+    v.vetor("u", op.notches.u, kMaxNotches);
+    v.vetor("v", op.notches.v, kMaxNotches);
+    v.campo("raio", op.notches.radius);
+    v.enumeracao("forma", op.notches.shape, kFreqShape);
+    v.campo("ordem", op.notches.order);
+    v.campo("passa", op.notches.pass);
+    v.enumeracao("borda", op.pad, kPad);
 }
 template <class V> void campos(TemplateMatchOp& op, V& v) { v.campo("picos", op.peaks); }
 template <class V> void campos(PyramidOp& op, V& v) {

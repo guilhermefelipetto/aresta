@@ -306,3 +306,124 @@ Image filter_frequency(ImageView image, FreqShape shape, FreqKind kind, float cu
     }
     return out;
 }
+
+void apply_notch(Spectrum& spectrum, const NotchSet& notches) {
+    if (spectrum.empty()) {
+        return;
+    }
+    // Ciclos pela imagem viram índice do espectro ampliado.
+    const float ex = static_cast<float>(spectrum.width) / spectrum.source_width;
+    const float ey = static_cast<float>(spectrum.height) / spectrum.source_height;
+    const float d0 = std::max(notches.radius, 0.05f) * std::sqrt(ex * ey);
+    const int n = std::clamp(notches.count, 0, kMaxNotches);
+
+    for (int y = 0; y < spectrum.height; ++y) {
+        const float fy = signed_frequency(y, spectrum.height);
+        for (int x = 0; x < spectrum.width; ++x) {
+            const float fx = signed_frequency(x, spectrum.width);
+            float rejeita = 1.0f;
+            for (int k = 0; k < n; ++k) {
+                const float cu = notches.u[k] * ex;
+                const float cv = notches.v[k] * ey;
+                for (const float s : {1.0f, -1.0f}) {
+                    const float d = std::hypot(fx - s * cu, fy - s * cv);
+                    float passa_alta = 0.0f;
+                    switch (notches.shape) {
+                        case FreqShape::Ideal:
+                            passa_alta = d <= d0 ? 0.0f : 1.0f;
+                            break;
+                        case FreqShape::Butterworth:
+                            passa_alta = d <= 0.0f ? 0.0f
+                                                   : 1.0f / (1.0f + std::pow(d0 / d, 2.0f * notches.order));
+                            break;
+                        default:
+                            passa_alta = 1.0f - std::exp(-(d * d) / (2.0f * d0 * d0));
+                            break;
+                    }
+                    rejeita *= passa_alta;
+                }
+            }
+            const float ganho = notches.pass ? 1.0f - rejeita : rejeita;
+            const std::size_t i = static_cast<std::size_t>(y) * spectrum.width + x;
+            spectrum.re[i] *= ganho;
+            spectrum.im[i] *= ganho;
+        }
+    }
+}
+
+std::vector<SpectrumPeak> spectrum_peaks(const Spectrum& spectrum, float min_radius, int count) {
+    std::vector<SpectrumPeak> picos;
+    if (spectrum.empty()) {
+        return picos;
+    }
+    const float ex = static_cast<float>(spectrum.width) / spectrum.source_width;
+    const float ey = static_cast<float>(spectrum.height) / spectrum.source_height;
+    const auto mag = [&](int x, int y) {
+        x = (x % spectrum.width + spectrum.width) % spectrum.width;
+        y = (y % spectrum.height + spectrum.height) % spectrum.height;
+        const std::size_t i = static_cast<std::size_t>(y) * spectrum.width + x;
+        return std::hypot(spectrum.re[i], spectrum.im[i]);
+    };
+    for (int y = 0; y < spectrum.height; ++y) {
+        const float fy = signed_frequency(y, spectrum.height);
+        for (int x = 0; x < spectrum.width; ++x) {
+            const float fx = signed_frequency(x, spectrum.width);
+            // Metade de cima, e no eixo só o lado positivo.
+            if (fy < 0.0f || (fy == 0.0f && fx < 0.0f)) {
+                continue;
+            }
+            const float u = fx / ex;
+            const float v = fy / ey;
+            if (std::hypot(u, v) < min_radius) {
+                continue;
+            }
+            const float m = mag(x, y);
+            bool maximo = true;
+            for (int dy = -1; dy <= 1 && maximo; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if ((dx || dy) && mag(x + dx, y + dy) > m) {
+                        maximo = false;
+                        break;
+                    }
+                }
+            }
+            if (maximo) {
+                picos.push_back({u, v, m});
+            }
+        }
+    }
+    std::sort(picos.begin(), picos.end(),
+              [](const SpectrumPeak& a, const SpectrumPeak& b) { return a.magnitude > b.magnitude; });
+    if (static_cast<int>(picos.size()) > count) {
+        picos.resize(static_cast<std::size_t>(count));
+    }
+    return picos;
+}
+
+Map<float> notch_filter(MapView<float> scalar, const NotchSet& notches, Pad pad,
+                        std::vector<SpectrumPeak>* peaks) {
+    Spectrum spectrum = forward_fft(scalar, pad);
+    if (peaks) {
+        *peaks = spectrum_peaks(spectrum, 4.0f, 4);
+    }
+    apply_notch(spectrum, notches);
+    return inverse_fft(spectrum);
+}
+
+Image notch_filter(ImageView image, const NotchSet& notches, Pad pad) {
+    Image out(image.width, image.height);
+    Map<float> plano(image.width, image.height);
+    for (int c = 0; c < 3; ++c) {
+        for (int y = 0; y < image.height; ++y) {
+            for (int x = 0; x < image.width; ++x) plano.view().at(x, y) = image.at(x, y)[c];
+        }
+        const Map<float> f = notch_filter(plano.view(), notches, pad, nullptr);
+        for (int y = 0; y < image.height; ++y) {
+            for (int x = 0; x < image.width; ++x) out.view().at(x, y)[c] = f.view().at(x, y);
+        }
+    }
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) out.view().at(x, y)[3] = image.at(x, y)[3];
+    }
+    return out;
+}
