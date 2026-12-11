@@ -201,6 +201,8 @@ bool draw_operation_items(App& app) {
         {"Binário", "retas de Hough", HoughLinesOp{}, "um estágio de rótulo"},
         {"Binário", "círculos de Hough", HoughCirclesOp{}, "um estágio de rótulo"},
         {"Binário", "watershed", WatershedOp{}, "um relevo escalar, marcadores e máscara"},
+        {"Binário", "crescer região", RegionGrowOp{}, "uma imagem escalar e sementes de rótulo"},
+        {"Binário", "dividir e fundir", SplitMergeOp{}, "um estágio escalar"},
         {"Binário", "morfologia", MorphologyOp{}, "um estágio escalar ou de rótulo"},
         {"Binário", "hit-or-miss", HitMissOp{}, "um estágio de rótulo"},
         {"Binário", "afinar", ThinOp{}, "um estágio de rótulo"},
@@ -656,6 +658,32 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<RegionGrowOp>(&stage.params)) {
+                    dirty |= ImGui::SliderFloat("##p", &op->threshold, 0.001f, 1.0f,
+                                                "até %.3f da referência",
+                                                ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int rule = static_cast<int>(op->rule);
+                    if (ImGui::Combo("##r", &rule, "média da semente\0média corrente\0")) {
+                        op->rule = static_cast<GrowRule>(rule);
+                        dirty = true;
+                    }
+                    apoio(op->rule == GrowRule::SeedMean
+                              ? "a referência é fixa: a região para onde a intensidade se afasta"
+                              : "a referência anda junto e vaza devagar por uma rampa suave");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##v", &op->radius, 1.0f, 3.0f, "raio %.2f");
+                    dirty |= ImGui::Checkbox("manter o rótulo da semente", &op->keep_seed_label);
+                    apoio(op->keep_seed_label
+                              ? "sementes de mesmo rótulo saem com o mesmo rótulo"
+                              : "cada componente de semente vira uma região própria");
+                } else if (auto* op = std::get_if<SplitMergeOp>(&stage.params)) {
+                    dirty |= ImGui::SliderFloat("##p", &op->max_sigma, 0.001f, 0.5f,
+                                                "desvio até %.3f", ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##m", &op->min_size, 1, 64, "bloco mínimo %d");
+                    apoio("divide em quadrantes até o desvio passar, depois junta vizinhos "
+                          "pela média mais próxima");
                 } else if (auto* op = std::get_if<NotchOp>(&stage.params)) {
                     NotchSet& n = op->notches;
                     dirty |= ImGui::SliderInt("##p", &n.count, 1, kMaxNotches, "%d pares");

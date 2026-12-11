@@ -75,7 +75,9 @@ namespace {
     X(DwtOp, "dwt")                               \
     X(WaveletShrinkOp, "limiar-wavelet")          \
     X(TemplateMatchOp, "correlacao")              \
-    X(NotchOp, "notch")
+    X(NotchOp, "notch")                           \
+    X(RegionGrowOp, "crescer-regiao")             \
+    X(SplitMergeOp, "dividir-fundir")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -109,6 +111,7 @@ constexpr const char* kFreqKind[] = {"passa-baixa", "passa-alta", "passa-faixa",
 constexpr const char* kColormap[] = {"cinza", "viridis", "magma", "turbo", "hot"};
 constexpr const char* kBorder[] = {"zero", "estender", "espelhar", "circular"};
 constexpr const char* kConvPath[] = {"auto", "espacial", "frequencia"};
+constexpr const char* kGrowRule[] = {"media-da-semente", "media-corrente"};
 constexpr const char* kPyramid[] = {"gaussiana", "laplaciana"};
 constexpr const char* kWavelet[] = {"haar", "db2", "db4", "sym4"};
 constexpr const char* kShrink[] = {"duro", "suave"};
@@ -466,6 +469,16 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(RegionGrowOp& op, V& v) {
+    v.campo("raio", op.radius);
+    v.campo("limiar", op.threshold);
+    v.enumeracao("referencia", op.rule, kGrowRule);
+    v.campo("rotulo-da-semente", op.keep_seed_label);
+}
+template <class V> void campos(SplitMergeOp& op, V& v) {
+    v.campo("desvio", op.max_sigma);
+    v.campo("bloco-minimo", op.min_size);
 }
 template <class V> void campos(NotchOp& op, V& v) {
     v.campo("pares", op.notches.count);

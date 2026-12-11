@@ -75,11 +75,12 @@ quando a troca faria alguém depender de quem vem depois.
 | Tom | exposição, contraste, gama, inverter, curva por fórmula, plano de bit |
 | Histograma | equalizar, CLAHE, alongar contraste, casar histograma |
 | Vizinhança | convolução, médias (aritmética, geométrica, harmônica, contra-harmônica), filtro de ordem (mediana, mín, máx, ponto médio, alfa-cortada), redução adaptativa, mediana adaptativa |
-| Frequência | espectro, filtros ideal/Butterworth/gaussiano em passa-baixa, passa-alta, passa-faixa e rejeita-faixa, degradação por movimento e turbulência, filtro inverso, Wiener e mínimos quadrados restritos |
+| Frequência | espectro, filtros ideal/Butterworth/gaussiano em passa-baixa, passa-alta, passa-faixa e rejeita-faixa, notch posicionado, degradação por movimento e turbulência, filtro inverso, Wiener e mínimos quadrados restritos |
+| Wavelets | pirâmide gaussiana e laplaciana, DWT 2D com Haar, db2, db4 e sym4, limiar de wavelet |
 | Cor | canal em RGB, HSV, HSI, Lab, YCbCr e CMY, composição, gradiente vetorial, distância a uma cor, pseudo-cor |
-| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância |
+| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância |
 | Geometria | redimensionar, girar, recortar, espelhar, quantizar |
-| Entre estágios | combinar (soma, subtração, diferença absoluta, produto, divisão, mín, máx, média), métricas (RMSE, MAE, PSNR, SNR, SSIM), overlay, ruído |
+| Entre estágios | combinar (soma, subtração, diferença absoluta, produto, divisão, mín, máx, média), métricas (RMSE, MAE, PSNR, SNR, SSIM), correlação com gabarito, co-ocorrência, overlay, ruído |
 
 Ruído tem gaussiano, rayleigh, gama, exponencial, uniforme, sal e pimenta e
 periódico, com semente fixa pra experimento repetir.
@@ -206,6 +207,24 @@ O corte é duro ou suave, e o limiar é digitado ou o universal de Donoho, com o
 sigma estimado pela mediana do HH do primeiro nível. Contra ruído gaussiano de
 sigma 0.05, o universal com db4 leva o RMSE de 0.0498 pra 0.0240 no duro e
 0.0286 no suave.
+
+## Crescimento de região e divisão e fusão
+
+`crescer região` recebe a imagem e as sementes, que é qualquer estágio de
+rótulo. Cada componente conexo de semente vira uma região e cresce pela
+vizinhança enquanto o pixel estiver perto da referência. A referência é a média
+da semente, fixa, ou a média da região até ali, que anda junto e vaza devagar
+por uma rampa suave. Numa rampa de 0 a 1 com limiar 0.1, a média fixa para em
+um décimo da largura e a corrente chega perto de dois décimos. Com `manter o
+rótulo da semente` ligado, sementes de mesmo rótulo saem com o mesmo rótulo,
+que é o que o pincel de objeto e fundo vai querer.
+
+`dividir e fundir` parte a imagem em quadrantes até o desvio padrão de cada
+bloco ficar abaixo do limite ou o bloco chegar no tamanho mínimo, e depois
+junta folhas vizinhas enquanto a união continuar passando no mesmo critério,
+sempre pelo par de média mais próxima. Sem essa ordem, quem engole quem é a
+ordem da varredura. As estatísticas de bloco saem de tabelas integrais, então
+cada teste custa O(1).
 
 ## Notch
 
@@ -374,6 +393,7 @@ Feito:
 - [x] pirâmide gaussiana e laplaciana, DWT 2D e denoising por limiar
 - [x] casamento por correlação normalizada
 - [x] notch posicionado pra ruído periódico
+- [x] crescimento de região e divisão e fusão
 
 Falta:
 
