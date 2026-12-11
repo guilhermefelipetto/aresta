@@ -213,7 +213,8 @@ Forest ift(int width, int height, const Adjacency& adjacency, MapView<int32_t> s
 }
 
 // OIFT é a IFT orientada do Miranda e Mansilla: o custo é o peso do último
-// arco, orientado sempre do objeto pro fundo, e o rótulo 1 é o objeto.
+// arco, orientado sempre do objeto pro fundo, e o rótulo 1 é o objeto. Ela não
+// passa pelo ImageCost: tem entrada de intensidade própria, ver `oift`.
 enum class PathFunction { Fmax, Fsum, Oift };
 enum class ArcWeight { Target, Mean, AbsDiff };
 
@@ -228,15 +229,7 @@ struct ImageCost {
     ArcWeight arc = ArcWeight::Target;
     int levels = 1024;
     int base = 0;
-    // Polaridade da OIFT, de -1 a 1. Positiva prefere objeto claro sobre fundo
-    // escuro: o arco que desce de intensidade, do objeto pro fundo, pesa
-    // (1 + alfa) e o que sobe pesa (1 - alfa). Zero é a IFT-SC, sem
-    // orientação. A intensidade é o próprio estágio de entrada.
-    float polarity = 0.0f;
 };
-
-// Peso orientado do arco de p pra q, o mesmo que a OIFT usa.
-int32_t oriented_weight(const std::vector<int32_t>& level, const ImageCost& c, int p, int q);
 
 // A IFT sobre a imagem: o peso do arco sai do nível no destino, da média dos
 // dois lados ou da diferença absoluta, mais `base` por arco, e o custo estende
@@ -249,6 +242,25 @@ void ift_update_on_levels(Forest& f, const std::vector<int32_t>& level, const Im
 Forest ift_on_image(MapView<float> image, MapView<int32_t> seeds, const Adjacency& adjacency,
                     PathFunction function, ArcWeight arc, int levels, int base,
                     Tiebreak tiebreak);
+
+// Peso do arco de p pra q na OIFT, na convenção da glip: a soma dos pesos das
+// duas pontas, multiplicada por (1 + per/100) quando a intensidade desce de p
+// pra q e por (1 - per/100) quando sobe, truncado pra inteiro. `object` diz se
+// p está na árvore do objeto; na de fundo a polaridade troca de sinal, que é o
+// mesmo que medir o arco ao contrário. Per vai de -100 a 100: positivo prefere
+// objeto claro sobre fundo escuro, zero é a IFT-SC.
+int32_t oift_weight(const std::vector<int32_t>& weight, const std::vector<int32_t>& intensity,
+                    float percent, bool object, int p, int q);
+
+Forest oift(int width, int height, const std::vector<int32_t>& weight,
+            const std::vector<int32_t>& intensity, float percent, MapView<int32_t> seeds,
+            const Adjacency& adjacency, Tiebreak tiebreak);
+
+// O que a OIFT maximiza: o menor peso entre os arcos que saem do objeto
+// (rótulo 1) pro resto. -1 quando não há arco assim.
+long long oift_energy(MapView<int32_t> label, const std::vector<int32_t>& weight,
+                      const std::vector<int32_t>& intensity, float percent,
+                      const Adjacency& adjacency);
 
 // O que muda entre dois mapas de sementes: raiz que saiu ou trocou de rótulo,
 // e semente que entrou ou trocou.

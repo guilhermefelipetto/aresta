@@ -213,26 +213,40 @@ depender da ordem em que as sementes foram pintadas. Desligando `diferencial`,
 toda execução é do zero e só as sementes de agora contam.
 
 A OIFT, a IFT orientada do Miranda e Mansilla, é a terceira função de
-custo do mesmo estágio. O caminho custa só o peso do último arco, e o arco é
-sempre medido do objeto pro fundo: a árvore de objeto pesa o arco no sentido
-em que anda e a de fundo pesa ao contrário. A polaridade, de -1 a 1, multiplica
-o peso por (1 + polaridade) quando a intensidade desce do objeto pro fundo e
-por (1 - polaridade) quando sobe, então positiva prefere objeto claro sobre
-fundo escuro, e zero é a IFT-SC, sem orientação. O rótulo 1 é o objeto e
-qualquer outro é fundo. A entrada é a própria intensidade, e o arco usual é a
-diferença. O recado do estágio mostra a energia que a OIFT maximiza, o menor
-peso orientado entre os arcos que saem do objeto pro fundo. Conferi que ela
-bate com o ótimo, achado por busca no limiar, em quatro polaridades, com FIFO
-e LIFO, na imagem de teste e em ruído suavizado. Na OIFT a execução é sempre do
+custo do mesmo estágio, e com ela o estágio ganha uma terceira entrada, a
+intensidade. O caminho custa só o peso do último arco, e o arco é sempre
+medido do objeto pro fundo. O peso do arco é a soma do peso nas duas pontas,
+tirado da primeira entrada (um gradiente, no uso normal), e a polaridade, de
+-100 a 100, multiplica esse peso por (1 + polaridade/100) quando a intensidade
+desce do objeto pro fundo e por (1 - polaridade/100) quando sobe, truncando
+pra inteiro. Positiva prefere objeto claro sobre fundo escuro, e zero é a
+IFT-SC, sem orientação. O rótulo 1 é o objeto e qualquer outro é fundo. O
+recado do estágio mostra a energia que a OIFT maximiza, o menor peso orientado
+entre os arcos que saem do objeto pro fundo. Na OIFT a execução é sempre do
 zero, porque trocar o rótulo de uma árvore pode subir o custo dos filhos, que
-é justamente o caso em que a diferencial simples deixa de dar o ótimo.
+é justamente o caso em que a diferencial simples deixa de dar o ótimo. Projeto
+de antes da entrada de intensidade abre com a própria imagem de peso no lugar
+dela.
 
-Na imagem de teste, com semente de objeto na flor e só no começo do caule, e
-fundo a uns 20 pixels de cada lado dele, o watershed e a OIFT seguem o caule
-fino até a borda da imagem. A diferença está na sombra à direita da flor:
-o watershed sobre o gradiente vaza 3449 pixels pra dentro dela, e a OIFT com
-polaridade entre -0.5 e 0.5 vaza uns 900. Com -0.9, a polaridade errada pra uma
-flor mais clara que o fundo, a OIFT vaza 3848.
+Essa convenção de peso e polaridade é a da glip, a biblioteca do grupo de
+pesquisa, que é a referência de implementação do aresta. Ela não é pública e
+não vem no repositório. Quem tem a biblioteca liga ela no build uma vez por
+máquina:
+
+```bash
+./build.sh Release --glip caminho/da/glip.tar.gz
+```
+
+O tar.gz é extraído dentro de `build/` e o caminho fica no cache do CMake, então
+os builds seguintes já usam a glip; a variável `GLIP_DIR`, apontando pra uma
+pasta já extraída, também serve, e `--sem-glip` desliga. Com ela, o estágio
+roda a OIFT da glip por padrão, e a caixa `usar a da glip` troca pra nossa. A
+da glip só devolve o rótulo e só desempata por FIFO, então com outra saída ou
+com LIFO quem roda é a nossa. `aresta comparar-glip` roda as duas nas imagens
+de exemplo da biblioteca, em sete polaridades e duas adjacências, e em 500
+casos sorteados com poucos níveis de cinza, que é onde aparecem os empates, e
+conta os pixels que diferem. Hoje não difere nenhum. Sem a glip, o build e o
+CI usam só a implementação própria.
 
 ## Fora da família IFT
 
@@ -607,7 +621,7 @@ Feito:
 - [x] pincel de sementes com histórico de traços, salvo no projeto
 - [x] motor da IFT com fila de baldes, fmax e fsum, desempate FIFO ou LIFO
 - [x] IFT diferencial, com a floresta guardada entre execuções
-- [x] OIFT com polaridade, conferida contra a energia ótima
+- [x] OIFT com polaridade, pixel a pixel igual à da glip
 - [x] Felzenszwalb-Huttenlocher, graph cut (Boykov-Kolmogorov) e random walker
 - [x] modo bench pela linha de comando e pela interface, com IoU, Dice e boundary F-score
 

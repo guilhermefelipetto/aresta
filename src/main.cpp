@@ -25,6 +25,7 @@
 #include "components_window.h"
 #include "bench.h"
 #include "bench_window.h"
+#include "glip_bridge.h"
 #include "curve_window.h"
 #include "seeds_window.h"
 #include "dialog.h"
@@ -40,6 +41,14 @@ int main(int argc, char** argv) {
     // precisa de tela pra isso.
     if (argc > 1 && std::strcmp(argv[1], "bench") == 0) {
         return run_bench_cli(argc, argv);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "comparar-glip") == 0) {
+#ifdef ARESTA_WITH_GLIP
+        return run_glip_comparison(argc, argv);
+#else
+        std::fprintf(stderr, "este build não tem a glip: ./build.sh --glip caminho/da/glip.tar.gz\n");
+        return 1;
+#endif
     }
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {

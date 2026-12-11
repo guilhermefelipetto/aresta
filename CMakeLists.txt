@@ -104,6 +104,66 @@ add_executable(aresta
     src/wavelet.cpp
 )
 
+# A glip é a biblioteca do grupo de pesquisa. Não é pública, então não vem no
+# repositório: cada máquina aponta para o tar.gz ou para a pasta dela, e sem
+# isso o aresta usa a implementação própria. O tar.gz é extraído dentro do
+# build e só de novo quando o arquivo muda, senão todo configure recompilaria
+# a biblioteca inteira.
+set(ARESTA_GLIP "" CACHE FILEPATH "glip.tar.gz ou pasta da glip")
+if(NOT ARESTA_GLIP AND DEFINED ENV{GLIP_DIR})
+    set(ARESTA_GLIP "$ENV{GLIP_DIR}")
+endif()
+if(ARESTA_GLIP)
+    if(IS_DIRECTORY "${ARESTA_GLIP}")
+        set(glip_raiz "${ARESTA_GLIP}")
+    elseif(EXISTS "${ARESTA_GLIP}")
+        set(glip_destino "${CMAKE_BINARY_DIR}/glip")
+        file(SHA256 "${ARESTA_GLIP}" glip_hash)
+        set(glip_hash_antigo "")
+        if(EXISTS "${glip_destino}/.hash")
+            file(READ "${glip_destino}/.hash" glip_hash_antigo)
+        endif()
+        if(NOT glip_hash STREQUAL glip_hash_antigo)
+            file(REMOVE_RECURSE "${glip_destino}")
+            file(ARCHIVE_EXTRACT INPUT "${ARESTA_GLIP}" DESTINATION "${glip_destino}")
+            file(WRITE "${glip_destino}/.hash" "${glip_hash}")
+        endif()
+        file(GLOB_RECURSE glip_makefile "${glip_destino}/Makefile")
+        list(GET glip_makefile 0 glip_makefile)
+        get_filename_component(glip_raiz "${glip_makefile}" DIRECTORY)
+    else()
+        message(FATAL_ERROR "ARESTA_GLIP não existe: ${ARESTA_GLIP}")
+    endif()
+
+    # A lista de fontes é a do Makefile dela: a pasta src tem arquivo que não
+    # compila e que o Makefile deixa de fora.
+    file(STRINGS "${glip_raiz}/Makefile" glip_linhas REGEX "\\(OBJ\\)/[A-Za-z0-9_]+\\.o")
+    set(glip_fontes "")
+    foreach(linha ${glip_linhas})
+        string(REGEX REPLACE ".*\\(OBJ\\)/([A-Za-z0-9_]+)\\.o.*" "\\1" nome "${linha}")
+        foreach(ext cpp c)
+            if(EXISTS "${glip_raiz}/src/${nome}.${ext}")
+                list(APPEND glip_fontes "${glip_raiz}/src/${nome}.${ext}")
+            endif()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES glip_fontes)
+
+    find_package(ZLIB REQUIRED)
+    find_package(Threads REQUIRED)
+    enable_language(C)
+    add_library(glip STATIC ${glip_fontes})
+    target_include_directories(glip SYSTEM PUBLIC "${glip_raiz}/include")
+    target_compile_options(glip PRIVATE -w -O3)
+    target_link_libraries(glip PUBLIC ZLIB::ZLIB Threads::Threads m)
+
+    target_sources(aresta PRIVATE src/glip_bridge.cpp)
+    target_compile_definitions(aresta PRIVATE ARESTA_WITH_GLIP
+                               GLIP_DATA_DIR="${glip_raiz}/dat")
+    target_link_libraries(aresta PRIVATE glip)
+    message(STATUS "glip: ${glip_raiz}")
+endif()
+
 target_compile_options(aresta PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(aresta PRIVATE imgui stb)
 # SYSTEM pra os avisos do Eigen não afogarem os nossos.

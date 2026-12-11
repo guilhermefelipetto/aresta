@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "convolve.h"
+#include "glip_bridge.h"
 #include "histogram.h"
 #include "morphology.h"
 #include "ops.h"
@@ -453,84 +454,84 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
             return {};
         }
         const Adjacency adj = adjacency_by_radius(op->radius);
-        const ImageCost custo{op->function, op->arc, op->levels, op->base, op->polarity};
-        IftCache& c = *op->cache;
-        std::vector<int32_t> niveis = quantize_levels(imagem.scalar.view(), op->levels);
         const int W = imagem.width();
         const int H = imagem.height();
-        // Na OIFT o custo é só o último arco e trocar o rótulo de uma árvore
-        // pode subir o custo dos filhos, que é o caso em que a diferencial
-        // simples deixa de dar floresta ótima. Ali sempre do zero.
-        const bool aproveita = op->differential && op->function != PathFunction::Oift
-                               && c.valid && c.seeds.width == W
-                               && c.seeds.height == H && c.cost.function == custo.function
-                               && c.cost.arc == custo.arc && c.cost.levels == custo.levels
-                               && c.cost.base == custo.base && c.cost.polarity == custo.polarity
-                               && c.radius == op->radius
-                               && c.tiebreak == op->tiebreak && c.levels == niveis;
-        std::vector<int> removidas;
-        std::vector<SeedChange> novas;
-        if (aproveita) {
-            seed_changes(c.seeds.view(), sementes.label.view(), removidas, novas);
-        } else {
-            Map<int32_t> vazio(W, H);
-            vazio.fill(0);
-            seed_changes(vazio.view(), sementes.label.view(), removidas, novas);
-            c.forest = empty_forest(W, H);
-            c.levels = std::move(niveis);
-            c.cost = custo;
-            c.radius = op->radius;
-            c.tiebreak = op->tiebreak;
-        }
-        ift_update_on_levels(c.forest, c.levels, custo, adj, removidas, novas, op->tiebreak);
-        c.seeds = Map<int32_t>(W, H);
-        std::copy_n(sementes.label.data.get(), c.seeds.count(), c.seeds.data.get());
-        c.valid = true;
-
-        const Forest& floresta = c.forest;
-        const auto copia = [](const Map<int32_t>& m) {
-            Map<int32_t> r(m.width, m.height);
-            std::copy_n(m.data.get(), m.count(), r.data.get());
-            return r;
-        };
         Forest f;
-        f.cost = copia(floresta.cost);
-        f.root = copia(floresta.root);
-        f.pred = copia(floresta.pred);
-        f.label = copia(floresta.label);
-        int32_t maior = 0;
-        for (std::size_t i = 0; i < f.cost.count(); ++i) {
-            if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
-        }
         char aviso[160];
         if (op->function == PathFunction::Oift) {
-            // A energia que a OIFT maximiza: o menor peso orientado entre os
-            // arcos que saem do objeto pro fundo.
-            long long energia = -1;
-            for (int y = 0; y < H; ++y) {
-                for (int x = 0; x < W; ++x) {
-                    const int p = y * W + x;
-                    if (f.label.data[p] != 1) continue;
-                    for (const Adjacency::Offset& o : adj.offsets) {
-                        const int qx = x + o.dx;
-                        const int qy = y + o.dy;
-                        if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
-                        const int q = qy * W + qx;
-                        if (f.label.data[q] == 1) continue;
-                        const long long w = oriented_weight(c.levels, custo, p, q);
-                        energia = energia < 0 ? w : std::min(energia, w);
-                    }
-                }
+            const Value& intensidade = *in[2];
+            if (intensidade.width() != W || intensidade.height() != H) {
+                *note = "peso e intensidade de tamanhos diferentes";
+                return {};
             }
-            std::snprintf(aviso, sizeof(aviso), "energia orientada %lld (menor arco do objeto pro fundo)",
-                          energia);
-        } else if (aproveita) {
+            const std::vector<int32_t> peso = quantize_levels(imagem.scalar.view(), op->levels);
+            const std::vector<int32_t> nivel =
+                quantize_levels(intensidade.scalar.view(), op->levels);
+            const char* quem = "aresta";
+            // A da glip só devolve o rótulo e só desempata por FIFO; fora
+            // disso quem roda é a nossa, que bate com ela.
+            if (glip_available() && op->glip && op->output == ForestOutput::Label
+                && op->tiebreak == Tiebreak::Fifo) {
+                f.label = glip_oift(W, H, peso, nivel, op->polarity, sementes.label.view(), adj);
+                quem = "glip";
+            } else {
+                f = oift(W, H, peso, nivel, op->polarity, sementes.label.view(), adj,
+                         op->tiebreak);
+            }
             std::snprintf(aviso, sizeof(aviso),
-                          "diferencial: refez %lld pixels (%.1f%%), custo máximo %d",
-                          floresta.conquered, 100.0 * floresta.conquered / f.cost.count(), maior);
+                          "OIFT da %s, energia %lld (menor arco do objeto pro fundo)", quem,
+                          oift_energy(f.label.view(), peso, nivel, op->polarity, adj));
         } else {
-            std::snprintf(aviso, sizeof(aviso), "do zero: %lld de %zu pixels, custo máximo %d",
-                          floresta.conquered, f.cost.count(), maior);
+            const ImageCost custo{op->function, op->arc, op->levels, op->base};
+            IftCache& c = *op->cache;
+            std::vector<int32_t> niveis = quantize_levels(imagem.scalar.view(), op->levels);
+            const bool aproveita = op->differential && c.valid && c.seeds.width == W
+                                   && c.seeds.height == H && c.cost.function == custo.function
+                                   && c.cost.arc == custo.arc && c.cost.levels == custo.levels
+                                   && c.cost.base == custo.base && c.radius == op->radius
+                                   && c.tiebreak == op->tiebreak && c.levels == niveis;
+            std::vector<int> removidas;
+            std::vector<SeedChange> novas;
+            if (aproveita) {
+                seed_changes(c.seeds.view(), sementes.label.view(), removidas, novas);
+            } else {
+                Map<int32_t> vazio(W, H);
+                vazio.fill(0);
+                seed_changes(vazio.view(), sementes.label.view(), removidas, novas);
+                c.forest = empty_forest(W, H);
+                c.levels = std::move(niveis);
+                c.cost = custo;
+                c.radius = op->radius;
+                c.tiebreak = op->tiebreak;
+            }
+            ift_update_on_levels(c.forest, c.levels, custo, adj, removidas, novas, op->tiebreak);
+            c.seeds = Map<int32_t>(W, H);
+            std::copy_n(sementes.label.data.get(), c.seeds.count(), c.seeds.data.get());
+            c.valid = true;
+
+            const Forest& floresta = c.forest;
+            const auto copia = [](const Map<int32_t>& m) {
+                Map<int32_t> r(m.width, m.height);
+                std::copy_n(m.data.get(), m.count(), r.data.get());
+                return r;
+            };
+            f.cost = copia(floresta.cost);
+            f.root = copia(floresta.root);
+            f.pred = copia(floresta.pred);
+            f.label = copia(floresta.label);
+            int32_t maior = 0;
+            for (std::size_t i = 0; i < f.cost.count(); ++i) {
+                if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
+            }
+            if (aproveita) {
+                std::snprintf(aviso, sizeof(aviso),
+                              "diferencial: refez %lld pixels (%.1f%%), custo máximo %d",
+                              floresta.conquered, 100.0 * floresta.conquered / f.cost.count(),
+                              maior);
+            } else {
+                std::snprintf(aviso, sizeof(aviso), "do zero: %lld de %zu pixels, custo máximo %d",
+                              floresta.conquered, f.cost.count(), maior);
+            }
         }
         *note = aviso;
         switch (op->output) {
@@ -562,6 +563,10 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
                 return make_label(std::move(dir));
             }
             case ForestOutput::Cost: {
+                int32_t maior = 0;
+                for (std::size_t i = 0; i < f.cost.count(); ++i) {
+                    if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
+                }
                 Map<float> custo(f.cost.width, f.cost.height);
                 for (std::size_t i = 0; i < custo.count(); ++i) {
                     custo.data[i] = f.cost.data[i] == kInfiniteCost
@@ -954,8 +959,13 @@ OpInfo op_info(const OpParams& params) {
                 return {"random walker", 2, {ValueKind::Scalar, ValueKind::Label},
                         op.probability ? ValueKind::Scalar : ValueKind::Label};
             } else if constexpr (std::is_same_v<T, IftOp>) {
-                return {"IFT", 2, {ValueKind::Scalar, ValueKind::Label},
-                        op.output == ForestOutput::Cost ? ValueKind::Scalar : ValueKind::Label};
+                const ValueKind saida =
+                    op.output == ForestOutput::Cost ? ValueKind::Scalar : ValueKind::Label;
+                if (op.function == PathFunction::Oift) {
+                    return {"IFT", 3, {ValueKind::Scalar, ValueKind::Label, ValueKind::Scalar},
+                            saida};
+                }
+                return {"IFT", 2, {ValueKind::Scalar, ValueKind::Label}, saida};
             } else if constexpr (std::is_same_v<T, SeedsOp>) {
                 return {"sementes", 1, {ValueKind::Color}, ValueKind::Label, Poly::Any};
             } else if constexpr (std::is_same_v<T, BilateralOp>) {
@@ -1405,7 +1415,7 @@ const char* input_label(const OpParams& params, int k) {
         return k == 0 ? "imagem" : "amostra";
     }
     if (std::get_if<IftOp>(&params)) {
-        return k == 0 ? "peso" : "sementes";
+        return k == 0 ? "peso" : (k == 1 ? "sementes" : "intensidade");
     }
     if (std::get_if<GraphCutOp>(&params) || std::get_if<RandomWalkerOp>(&params)) {
         return k == 0 ? "imagem" : "sementes";
@@ -1471,6 +1481,11 @@ std::string stage_summary(const OpParams& params) {
                       op->probability ? ", probabilidade" : "");
     } else if (const auto* op = std::get_if<IftOp>(&params)) {
         static const char* saidas[] = {"rótulo", "custo", "raiz", "predecessor"};
+        if (op->function == PathFunction::Oift) {
+            std::snprintf(buffer, sizeof(buffer), "OIFT, polaridade %.0f%%, %d níveis, %s",
+                          op->polarity, op->levels, saidas[static_cast<int>(op->output)]);
+            return buffer;
+        }
         std::snprintf(buffer, sizeof(buffer), "%s, %s, %d níveis%s, %s", path_function_name(op->function),
                       arc_weight_name(op->arc), op->levels, op->base > 0 ? " + base" : "",
                       saidas[static_cast<int>(op->output)]);

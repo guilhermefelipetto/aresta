@@ -166,6 +166,8 @@ struct Escritor {
     // Frase vai como resto da linha, então pode ter espaço dentro.
     void frase(const char* nome, const char* v, std::size_t) { linha(nome, v); }
 
+    void antigo(const char*, const float&, float) {}
+
     template <class E, std::size_t N>
     void enumeracao(const char* nome, const E& v, const char* const (&nomes)[N]) {
         const auto i = static_cast<std::size_t>(v);
@@ -249,6 +251,14 @@ struct Leitor {
     void frase(const char* nome, char* v, std::size_t n) {
         if (const std::string* s = achar(nome)) {
             std::snprintf(v, n, "%s", s->c_str());
+        }
+    }
+
+    // Campo que mudou de nome e de escala: só é lido, e o nome novo, lido
+    // depois, ganha se os dois estiverem no arquivo.
+    void antigo(const char* nome, float& v, float escala) {
+        if (const std::string* s = achar(nome)) {
+            v = std::strtof(s->c_str(), nullptr) * escala;
         }
     }
 
@@ -553,9 +563,11 @@ template <class V> void campos(IftOp& op, V& v) {
     v.campo("base", op.base);
     v.campo("raio", op.radius);
     v.enumeracao("empate", op.tiebreak, kTiebreak);
-    v.campo("polaridade", op.polarity);
+    v.antigo("polaridade", op.polarity, 100.0f);
+    v.campo("porcentagem", op.polarity);
     v.enumeracao("saida", op.output, kForestOutput);
     v.campo("diferencial", op.differential);
+    v.campo("glip", op.glip);
 }
 template <class V> void campos(SeedsOp& op, V& v) { v.tracos(op.seeds); }
 template <class V> void campos(BilateralOp& op, V& v) {
@@ -808,6 +820,12 @@ bool read_project_text(const std::string& text, const std::string& file, Project
         Leitor leitor{&lido.bloco};
         if (!params_de(lido.chave, leitor, &stage.params)) {
             return falha("operação desconhecida no projeto: " + lido.chave);
+        }
+        // A OIFT ganhou a entrada de intensidade; no projeto de antes ela era
+        // a própria imagem de peso.
+        const auto* ift = std::get_if<IftOp>(&stage.params);
+        if (ift && ift->function == PathFunction::Oift && stage.inputs.size() == 2) {
+            stage.inputs.push_back(stage.inputs[0]);
         }
         nova.next_id = std::max(nova.next_id, stage.id + 1);
         nova.stages.push_back(std::move(stage));
