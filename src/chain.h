@@ -249,6 +249,10 @@ struct NotchOp {
     NotchSet notches;
     Pad pad = Pad::Mirror;
 };
+struct SampleDistanceOp {
+    Space space = Space::RGB;
+    SampleMetric metric = SampleMetric::Mahalanobis;
+};
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -263,6 +267,7 @@ struct CurveOp {
     float b = 1.0f;
     float c = 0.0f;
     bool on_srgb = false;
+    CurveTarget target = CurveTarget::Rgb;
 };
 struct ClaheOp {
     int tiles = 8;
@@ -293,7 +298,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
-                              SplitMergeOp>;
+                              SplitMergeOp, SampleDistanceOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

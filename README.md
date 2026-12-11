@@ -77,7 +77,7 @@ quando a troca faria alguém depender de quem vem depois.
 | Vizinhança | convolução, médias (aritmética, geométrica, harmônica, contra-harmônica), filtro de ordem (mediana, mín, máx, ponto médio, alfa-cortada), redução adaptativa, mediana adaptativa |
 | Frequência | espectro, filtros ideal/Butterworth/gaussiano em passa-baixa, passa-alta, passa-faixa e rejeita-faixa, notch posicionado, degradação por movimento e turbulência, filtro inverso, Wiener e mínimos quadrados restritos |
 | Wavelets | pirâmide gaussiana e laplaciana, DWT 2D com Haar, db2, db4 e sym4, limiar de wavelet |
-| Cor | canal em RGB, HSV, HSI, Lab, YCbCr e CMY, composição, gradiente vetorial, distância a uma cor, pseudo-cor |
+| Cor | canal em RGB, HSV, HSI, Lab, YCbCr e CMY, composição, gradiente vetorial, distância a uma cor, distância à amostra (esfera, caixa, Mahalanobis), pseudo-cor |
 | Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância |
 | Geometria | redimensionar, girar, recortar, espelhar, quantizar |
 | Entre estágios | combinar (soma, subtração, diferença absoluta, produto, divisão, mín, máx, média), métricas (RMSE, MAE, PSNR, SNR, SSIM), correlação com gabarito, co-ocorrência, overlay, ruído |
@@ -285,6 +285,27 @@ fórmula em `v`, com o gráfico desenhado por cima do histograma da entrada.
 Isso não cabe num kernel: convolução é linear, então multiplica e soma, mas não
 eleva a potência nem corta faixa.
 
+Em cor a curva pode agir nos três canais RGB ou só na luminosidade de outro
+espaço: L* do Lab, I do HSI, V do HSV ou Y do YCbCr. Nos canais, puxar o tom
+também desvia a cor; uma gama 0.5 nos canais muda o matiz Lab em 0.023 rad em
+média, e a mesma gama no L* sobe a luminosidade igual sem mexer no matiz.
+
+## Distância à amostra
+
+`distância à amostra` recebe uma imagem de cor e um rótulo marcando a amostra,
+calcula a média e a covariância dela em RGB, Lab ou YCbCr, e devolve a
+distância de cada pixel. Euclidiana é a esfera em volta da média; caixa é o
+maior desvio por eixo, em sigmas, que é a região retangular do livro;
+Mahalanobis é o elipsoide da covariância, também em sigmas. O resumo diz
+quanto da imagem cai a até 1, 2 e 3, que é o que um `threshold` depois vai
+cortar.
+
+O elipsoide é o que segue amostra alongada numa direção que não é eixo. Num
+aglomerado esticado na diagonal de RG, ao lado de outro compacto, a caixa de 3
+sigmas engole o vizinho inteiro e o Mahalanobis deixa entrar 98 pixels de 30
+mil. Na própria amostra a média de d² dá 3, que é a dimensão, e é o que a conta
+diz que tem que dar.
+
 ## Projeto
 
 `Ctrl+S` salva um `.aresta`: a cadeia inteira, o caminho da imagem e o estado
@@ -394,6 +415,7 @@ Feito:
 - [x] casamento por correlação normalizada
 - [x] notch posicionado pra ruído periódico
 - [x] crescimento de região e divisão e fusão
+- [x] curva na luminosidade de outro espaço, segmentação por amostra de cor
 
 Falta:
 

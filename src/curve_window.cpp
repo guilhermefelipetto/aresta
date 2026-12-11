@@ -22,11 +22,12 @@ CurveOp current_op(const CurveWindow& window) {
     op.b = window.b;
     op.c = window.c;
     op.on_srgb = window.on_srgb;
+    op.target = window.target;
     return op;
 }
 
 bool differs(const CurveOp& a, const CurveOp& b) {
-    return a.a != b.a || a.b != b.b || a.c != b.c || a.on_srgb != b.on_srgb ||
+    return a.a != b.a || a.b != b.b || a.c != b.c || a.on_srgb != b.on_srgb || a.target != b.target ||
            std::strcmp(a.expression, b.expression) != 0;
 }
 
@@ -118,6 +119,7 @@ void attach_curve_window(CurveWindow& window, App& app, int stage_id) {
     window.b = op->b;
     window.c = op->c;
     window.on_srgb = op->on_srgb;
+    window.target = op->target;
     window.editing = stage_id;
     window.open = true;
     window.message.clear();
@@ -209,8 +211,20 @@ void draw_curve_window(CurveWindow& window, App& app) {
         changed |= ImGui::SliderFloat("a", &window.a, -2.0f, 4.0f, "%.3f");
         changed |= ImGui::SliderFloat("b", &window.b, -2.0f, 24.0f, "%.3f");
         changed |= ImGui::SliderFloat("c", &window.c, -2.0f, 4.0f, "%.3f");
-        changed |= ImGui::Checkbox("sobre sRGB", &window.on_srgb);
-        ImGui::TextDisabled("desligado, a curva vê o valor linear");
+        int alvo = static_cast<int>(window.target);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::Combo("##alvo", &alvo,
+                         "em: canais RGB\0em: L* do Lab\0em: I do HSI\0em: V do HSV\0"
+                         "em: Y do YCbCr\0")) {
+            window.target = static_cast<CurveTarget>(alvo);
+            changed = true;
+        }
+        if (window.target == CurveTarget::Rgb) {
+            changed |= ImGui::Checkbox("sobre sRGB", &window.on_srgb);
+            ImGui::TextDisabled("desligado, a curva vê o valor linear");
+        } else {
+            ImGui::TextDisabled("só a luminosidade muda; matiz e saturação ficam");
+        }
 
         if (!window.error.empty()) {
             ImGui::TextColored(ImVec4(0.9f, 0.45f, 0.45f, 1.0f), "%s", window.error.c_str());
