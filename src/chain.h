@@ -17,6 +17,7 @@
 #include "metrics.h"
 #include "morphology.h"
 #include "value.h"
+#include "wavelet.h"
 
 struct SourceOp {};
 struct ExposureOp { float stops = 0.0f; };
@@ -212,6 +213,22 @@ struct FreqFilterOp {
     float width = 0.08f;
     Pad pad = Pad::Mirror;
 };
+struct PyramidOp {
+    PyramidKind kind = PyramidKind::Laplacian;
+    int levels = 4;
+};
+struct DwtOp {
+    Wavelet wavelet = Wavelet::Haar;
+    int levels = 3;
+    bool per_band = true;
+};
+struct WaveletShrinkOp {
+    Wavelet wavelet = Wavelet::Db4;
+    int levels = 3;
+    Shrink shrink = Shrink::Soft;
+    bool universal = true;
+    float threshold = 0.05f;
+};
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -254,7 +271,8 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               LogEdgeOp, AdaptiveThresholdOp, MultiOtsuOp,
                               HoughAccumulatorOp, HoughLinesOp, HoughCirclesOp, WatershedOp,
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
-                              MetricsOp, CooccurrenceOp>;
+                              MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
+                              WaveletShrinkOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

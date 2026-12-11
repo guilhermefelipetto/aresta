@@ -70,7 +70,10 @@ namespace {
     X(FlipOp, "espelhar")                         \
     X(QuantizeOp, "quantizar")                    \
     X(MetricsOp, "metricas")                      \
-    X(CooccurrenceOp, "coocorrencia")
+    X(CooccurrenceOp, "coocorrencia")             \
+    X(PyramidOp, "piramide")                      \
+    X(DwtOp, "dwt")                               \
+    X(WaveletShrinkOp, "limiar-wavelet")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -104,6 +107,9 @@ constexpr const char* kFreqKind[] = {"passa-baixa", "passa-alta", "passa-faixa",
 constexpr const char* kColormap[] = {"cinza", "viridis", "magma", "turbo", "hot"};
 constexpr const char* kBorder[] = {"zero", "estender", "espelhar", "circular"};
 constexpr const char* kConvPath[] = {"auto", "espacial", "frequencia"};
+constexpr const char* kPyramid[] = {"gaussiana", "laplaciana"};
+constexpr const char* kWavelet[] = {"haar", "db2", "db4", "sym4"};
+constexpr const char* kShrink[] = {"duro", "suave"};
 constexpr const char* kMetricMap[] = {"erro-abs", "erro-quadrado", "ssim"};
 
 std::string sem_espaco(std::string texto) {
@@ -458,6 +464,22 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(PyramidOp& op, V& v) {
+    v.enumeracao("tipo", op.kind, kPyramid);
+    v.campo("niveis", op.levels);
+}
+template <class V> void campos(DwtOp& op, V& v) {
+    v.enumeracao("wavelet", op.wavelet, kWavelet);
+    v.campo("niveis", op.levels);
+    v.campo("por-banda", op.per_band);
+}
+template <class V> void campos(WaveletShrinkOp& op, V& v) {
+    v.enumeracao("wavelet", op.wavelet, kWavelet);
+    v.campo("niveis", op.levels);
+    v.enumeracao("corte", op.shrink, kShrink);
+    v.campo("universal", op.universal);
+    v.campo("limiar", op.threshold);
 }
 template <class V> void campos(CooccurrenceOp& op, V& v) {
     v.campo("niveis", op.levels);

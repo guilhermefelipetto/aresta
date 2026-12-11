@@ -81,6 +81,7 @@ add_executable(aresta
     src/texture.cpp
     src/ui.cpp
     src/value.cpp
+    src/wavelet.cpp
 )
 
 target_compile_options(aresta PRIVATE -Wall -Wextra -Wpedantic)

@@ -117,6 +117,50 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         return make_color(filter_frequency(in[0]->color.view(), op->shape, op->kind, op->cutoff,
                                            op->order, op->width, op->pad));
     }
+    if (const auto* op = std::get_if<PyramidOp>(&params)) {
+        double erro = 0.0;
+        Value out = in[0]->kind == ValueKind::Scalar
+                        ? make_scalar(pyramid(in[0]->scalar.view(), op->kind, op->levels, &erro))
+                        : make_color(pyramid(in[0]->color.view(), op->kind, op->levels, &erro));
+        if (op->kind == PyramidKind::Laplacian) {
+            char aviso[96];
+            std::snprintf(aviso, sizeof(aviso), "refazer pelos níveis erra no máximo %.2e", erro);
+            *note = aviso;
+        }
+        return out;
+    }
+    if (const auto* op = std::get_if<DwtOp>(&params)) {
+        double entra = 0.0;
+        double sai = 0.0;
+        Value out = in[0]->kind == ValueKind::Scalar
+                        ? make_scalar(dwt(in[0]->scalar.view(), op->wavelet, op->levels,
+                                          op->per_band, &entra, &sai))
+                        : make_color(dwt(in[0]->color.view(), op->wavelet, op->levels,
+                                         op->per_band, &entra, &sai));
+        char aviso[160];
+        std::snprintf(aviso, sizeof(aviso), "%dx%d, energia %.6g na entrada e %.6g nos "
+                      "coeficientes%s",
+                      out.width(), out.height(), entra, sai,
+                      op->per_band ? ", sub-bandas esticadas pra ver" : "");
+        *note = aviso;
+        return out;
+    }
+    if (const auto* op = std::get_if<WaveletShrinkOp>(&params)) {
+        const float limiar = op->universal ? -1.0f : op->threshold;
+        float usado = 0.0f;
+        double zerados = 0.0;
+        Value out = in[0]->kind == ValueKind::Scalar
+                        ? make_scalar(wavelet_shrink(in[0]->scalar.view(), op->wavelet,
+                                                     op->levels, op->shrink, limiar, &usado,
+                                                     &zerados))
+                        : make_color(wavelet_shrink(in[0]->color.view(), op->wavelet, op->levels,
+                                                    op->shrink, limiar, &usado, &zerados));
+        char aviso[128];
+        std::snprintf(aviso, sizeof(aviso), "limiar %.5f%s, %.1f%% dos detalhes zerados", usado,
+                      op->universal ? " (universal)" : "", zerados * 100.0);
+        *note = aviso;
+        return out;
+    }
     if (const auto* op = std::get_if<BitPlaneOp>(&params)) {
         if (in[0]->kind == ValueKind::Scalar) {
             return make_scalar(bit_plane(in[0]->scalar.view(), op->plane));
@@ -558,6 +602,14 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, PyramidOp>) {
+                return {"pirâmide", 1, {ValueKind::Color}, ValueKind::Color,
+                        Poly::ColorOrScalar};
+            } else if constexpr (std::is_same_v<T, DwtOp>) {
+                return {"DWT", 1, {ValueKind::Color}, ValueKind::Color, Poly::ColorOrScalar};
+            } else if constexpr (std::is_same_v<T, WaveletShrinkOp>) {
+                return {"limiar de wavelet", 1, {ValueKind::Color}, ValueKind::Color,
+                        Poly::ColorOrScalar};
             } else if constexpr (std::is_same_v<T, CooccurrenceOp>) {
                 return {"co-ocorrência", 1, {ValueKind::Scalar}, ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, HoughAccumulatorOp>) {
@@ -1021,6 +1073,19 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<PyramidOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%s, %d níveis",
+                      op->kind == PyramidKind::Gaussian ? "gaussiana" : "laplaciana", op->levels);
+    } else if (const auto* op = std::get_if<DwtOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%s, %d níveis", wavelet_name(op->wavelet),
+                      op->levels);
+    } else if (const auto* op = std::get_if<WaveletShrinkOp>(&params)) {
+        char limiar[32];
+        std::snprintf(limiar, sizeof(limiar), op->universal ? "universal" : "%.4f",
+                      op->threshold);
+        std::snprintf(buffer, sizeof(buffer), "%s, %d níveis, %s, limiar %s",
+                      wavelet_name(op->wavelet), op->levels,
+                      op->shrink == Shrink::Hard ? "duro" : "suave", limiar);
     } else if (const auto* op = std::get_if<CooccurrenceOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d níveis, desloca (%d, %d)%s%s", op->levels,
                       op->dx, op->dy, op->symmetric ? ", simétrica" : "",

@@ -184,6 +184,29 @@ e 0.279 girada no primeiro termo. Reamostrada, dá 0.268 e 0.262, contra 0.260 d
 elipse contínua. Isolando um rótulo, a janela desenha a fronteira refeita só
 com os termos até `|u|` escolhido, por cima da original.
 
+## Wavelets
+
+O grupo `Wavelets` tem três estágios. `pirâmide` monta a gaussiana ou a
+laplaciana com o binomial de cinco pontos do Burt e Adelson e mostra os níveis
+no mosaico clássico, o maior à esquerda e os menores empilhados ao lado. Na
+laplaciana o resumo diz quanto refazer a imagem pelos níveis erra, e o número
+tem que ser zero.
+
+`DWT` faz a transformada 2D com Haar, db2, db4 ou sym4, com extensão periódica,
+e mostra as sub-bandas no arranjo de sempre. A transformada é ortogonal, então
+a energia que entra é a que sai, e o resumo traz os dois totais pra conferir.
+O lado é estendido por espelho até um múltiplo de 2 elevado ao número de
+níveis, e por isso o mosaico pode sair uns pixels maior que a entrada. Por
+padrão cada sub-banda é esticada separada pra 0 a 1, com o teto no percentil
+99.5 do módulo, porque a aproximação ganha 2x por nível e apaga o resto na
+tela. Desligado, sai coeficiente cru, que é o que vale exportar.
+
+`limiar de wavelet` vai, corta os detalhes e volta, sem tocar na aproximação.
+O corte é duro ou suave, e o limiar é digitado ou o universal de Donoho, com o
+sigma estimado pela mediana do HH do primeiro nível. Contra ruído gaussiano de
+sigma 0.05, o universal com db4 leva o RMSE de 0.0498 pra 0.0240 no duro e
+0.0286 no suave.
+
 ## Textura por co-ocorrência
 
 O estágio `co-ocorrência` conta, para um deslocamento `(dx, dy)`, quantas vezes
@@ -316,10 +339,11 @@ Feito:
 - [x] descritores de região: fronteira, código de cadeia, casco convexo,
       momentos de Hu, descritores de Fourier, e o CSV deles
 - [x] textura por matriz de co-ocorrência
+- [x] pirâmide gaussiana e laplaciana, DWT 2D e denoising por limiar
 
 Falta:
 
-- [ ] wavelets e casamento por correlação
+- [ ] casamento por correlação
 - [ ] pincel de semente, IFT e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
