@@ -85,3 +85,9 @@ add_executable(aresta
 
 target_compile_options(aresta PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(aresta PRIVATE imgui stb)
+
+include(GNUInstallDirs)
+install(TARGETS aresta RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/aresta.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/aresta.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

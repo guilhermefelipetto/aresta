@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=aresta
+Comment=Bancada de processamento de imagem
+Exec=aresta
+Icon=aresta
+Categories=Graphics;
+Terminal=false
