@@ -481,6 +481,19 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
             std::snprintf(aviso, sizeof(aviso),
                           "OIFT da %s, energia %lld (menor arco do objeto pro fundo)", quem,
                           oift_energy(f.label.view(), peso, nivel, op->polarity, adj));
+        } else if (glip_available() && op->glip && op->tiebreak == Tiebreak::Fifo) {
+            const ImageCost custo{op->function, op->arc, op->levels, op->base};
+            f = glip_ift(quantize_levels(imagem.scalar.view(), op->levels), W, H, custo,
+                         sementes.label.view(), adj);
+            // A floresta guardada é da nossa; se a caixa voltar pra ela, refaz.
+            op->cache->valid = false;
+            int32_t maior = 0;
+            for (std::size_t i = 0; i < f.cost.count(); ++i) {
+                if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
+            }
+            std::snprintf(aviso, sizeof(aviso),
+                          "%s da glip, do zero: %lld de %zu pixels, custo máximo %d",
+                          path_function_name(op->function), f.conquered, f.cost.count(), maior);
         } else {
             const ImageCost custo{op->function, op->arc, op->levels, op->base};
             IftCache& c = *op->cache;

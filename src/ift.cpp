@@ -30,6 +30,7 @@ const char* arc_weight_name(ArcWeight w) {
         case ArcWeight::Target: return "valor no destino";
         case ArcWeight::Mean: return "média dos dois";
         case ArcWeight::AbsDiff: return "diferença";
+        case ArcWeight::Sum: return "soma dos dois";
     }
     return "";
 }
@@ -58,18 +59,19 @@ std::vector<int32_t> quantize_levels(MapView<float> image, int levels) {
     return nivel;
 }
 
-namespace {
-
-int32_t peso_simples(const std::vector<int32_t>& nivel, ArcWeight arc, int base, int p, int q) {
+int32_t arc_weight(const std::vector<int32_t>& nivel, ArcWeight arc, int base, int p, int q) {
     switch (arc) {
         case ArcWeight::Target: return nivel[q] + base;
         case ArcWeight::Mean: return (nivel[p] + nivel[q] + 1) / 2 + base;
         case ArcWeight::AbsDiff: return std::abs(nivel[p] - nivel[q]) + base;
+        case ArcWeight::Sum: return nivel[p] + nivel[q] + base;
     }
     return base;
 }
 
-}  // namespace
+int max_arc_weight(ArcWeight arc, int levels, int base) {
+    return (arc == ArcWeight::Sum ? 2 * (levels - 1) : levels - 1) + base;
+}
 
 int32_t oift_weight(const std::vector<int32_t>& peso, const std::vector<int32_t>& intensidade,
                     float percent, bool object, int p, int q) {
@@ -137,8 +139,8 @@ void ift_update_on_levels(Forest& f, const std::vector<int32_t>& nivel, const Im
     const int levels = std::clamp(c.levels, 2, 65536);
     const int base = std::max(0, c.base);
     const ArcWeight arc = c.arc;
-    const auto peso = [&](int p, int q) { return peso_simples(nivel, arc, base, p, q); };
-    const int max_arc = levels - 1 + base;
+    const auto peso = [&](int p, int q) { return arc_weight(nivel, arc, base, p, q); };
+    const int max_arc = max_arc_weight(arc, levels, base);
     if (c.function == PathFunction::Fmax) {
         ift_update(f, adjacency, removed, added, max_arc, peso,
                    [](int32_t a, int32_t w) { return std::max(a, w); }, tiebreak);

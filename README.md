@@ -187,8 +187,8 @@ com tantos baldes quanto o maior peso de arco mais um, então cada operação é
 O(1): a imagem de teste, 736 x 414 com 8 vizinhos, sai em uns 10 ms.
 
 O peso é quantizado em níveis (1024 por padrão) entre o mínimo e o máximo do
-estágio de entrada. O arco pode pesar o nível no destino, a média dos dois
-lados ou a diferença absoluta, mais uma base fixa por arco, e o caminho custa o
+estágio de entrada. O arco pode pesar o nível no destino, a média ou a soma
+dos dois lados, ou a diferença absoluta, mais uma base fixa por arco, e o caminho custa o
 máximo dos arcos (fmax) ou a soma (fsum). Nível no destino com fmax, sobre um
 gradiente, é o watershed por marcadores; diferença com fsum e base 1 é a
 distância geodésica pelo contraste.
@@ -240,13 +240,19 @@ máquina:
 O tar.gz é extraído dentro de `build/` e o caminho fica no cache do CMake, então
 os builds seguintes já usam a glip; a variável `GLIP_DIR`, apontando pra uma
 pasta já extraída, também serve, e `--sem-glip` desliga. Com ela, o estágio
-roda a OIFT da glip por padrão, e a caixa `usar a da glip` troca pra nossa. A
-da glip só devolve o rótulo e só desempata por FIFO, então com outra saída ou
-com LIFO quem roda é a nossa. `aresta comparar-glip` roda as duas nas imagens
-de exemplo da biblioteca, em sete polaridades e duas adjacências, e em 500
-casos sorteados com poucos níveis de cinza, que é onde aparecem os empates, e
-conta os pixels que diferem. Hoje não difere nenhum. Sem a glip, o build e o
-CI usam só a implementação própria.
+IFT roda a da glip por padrão, nas três funções, e a caixa `usar a da glip`
+troca pra nossa. Na fmax e na fsum o grafo dela é montado com os nossos pesos
+de arco; o arco `soma dos dois` com base 1 é o grafo `ByWeightImage` dela, e a
+diferença com base 1 é o `ByEuclideanDistance`. A glip só desempata por FIFO
+e roda sempre do zero, e a OIFT dela só devolve o rótulo, então com LIFO, ou
+com outra saída na OIFT, quem roda é a nossa.
+
+`aresta comparar-glip` roda as duas nas imagens de exemplo da biblioteca, com
+a OIFT em sete polaridades e a fmax e a fsum nos quatro arcos (os dois que a
+glip sabe montar, montados por ela), e em 1500 casos sorteados com poucos
+níveis de cinza, que é onde aparecem os empates. Conta os pixels em que
+rótulo, custo ou predecessor diferem. Hoje não difere nenhum. Sem a glip, o
+build e o CI usam só a implementação própria.
 
 ## Fora da família IFT
 
