@@ -15,7 +15,7 @@
 
 namespace {
 
-Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
+Value apply_op(const OpParams& params, Value* const* in, std::string* note, std::string* table) {
     if (const auto* op = std::get_if<CombineOp>(&params)) {
         Value out = in[0]->clone();
         switch (out.kind) {
@@ -400,7 +400,31 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         if (in[0]->kind == ValueKind::Label) {
             return make_label(morphology(in[0]->label.view(), adjacency, op->operation));
         }
-        return make_scalar(morphology(in[0]->scalar.view(), adjacency, op->operation));
+        return make_scalar(
+            morphology(in[0]->scalar.view(), adjacency, op->operation, op->height));
+    }
+    if (const auto* op = std::get_if<GranulometryOp>(&params)) {
+        std::vector<double> area;
+        Map<float> tamanho = granulometry(in[0]->scalar.view(), op->max_size, &area);
+        const double total = area.front() - area.back();
+        std::size_t pico = 1;
+        *table = "tamanho,soma_depois_da_abertura,queda,fracao_da_queda\n";
+        for (std::size_t n = 0; n < area.size(); ++n) {
+            const double queda = n > 0 ? area[n - 1] - area[n] : 0.0;
+            if (n > 0 && queda > area[pico - 1] - area[pico]) {
+                pico = n;
+            }
+            char linha[96];
+            std::snprintf(linha, sizeof(linha), "%zu,%.6f,%.6f,%.6f\n", n, area[n], queda,
+                          total > 0.0 ? queda / total : 0.0);
+            *table += linha;
+        }
+        char aviso[128];
+        std::snprintf(aviso, sizeof(aviso),
+                      "maior queda no tamanho %zu, com %.1f%% do que as aberturas tiraram", pico,
+                      total > 0.0 ? 100.0 * (area[pico - 1] - area[pico]) / total : 0.0);
+        *note = aviso;
+        return make_scalar(std::move(tamanho));
     }
     if (std::get_if<EqualizeOp>(&params)) {
         Value out = in[0]->clone();
@@ -708,6 +732,8 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, GranulometryOp>) {
+                return {"granulometria", 1, {ValueKind::Scalar}, ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, SampleDistanceOp>) {
                 return {"distância à amostra", 2, {ValueKind::Color, ValueKind::Label},
                         ValueKind::Scalar};
@@ -1005,6 +1031,7 @@ void Chain::evaluate(const Image& source) {
         Stage& stage = stages[i];
         stage.error.clear();
         stage.note.clear();
+        stage.table.clear();
         stage.ms = 0.0;
 
         if (std::get_if<SourceOp>(&stage.params)) {
@@ -1060,7 +1087,7 @@ void Chain::evaluate(const Image& source) {
         if (!stage.enabled) {
             outputs[i] = in[0]->clone();
         } else {
-            outputs[i] = apply_op(stage.params, in, &stage.note);
+            outputs[i] = apply_op(stage.params, in, &stage.note, &stage.table);
         }
         stage.ms = std::chrono::duration<double, std::milli>(
                        std::chrono::steady_clock::now() - t0).count();
@@ -1185,8 +1212,15 @@ std::string stage_summary(const OpParams& params) {
                           threshold_unit_name(op->unit));
         }
     } else if (const auto* op = std::get_if<MorphologyOp>(&params)) {
-        std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
-                      op->radius);
+        if (op->height != 0.0f) {
+            std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f, calota %.3f",
+                          morph_name(op->operation), op->radius, op->height);
+        } else {
+            std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
+                          op->radius);
+        }
+    } else if (const auto* op = std::get_if<GranulometryOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "até o tamanho %d", op->max_size);
     } else if (const auto* op = std::get_if<CannyOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "sigma %.2f, %.3f a %.3f", op->sigma, op->low,
                       op->high);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "adjacency.h"
 #include "map.h"
@@ -13,6 +14,22 @@ const char* morph_name(Morph operation);
 // máximo. Sobre um mapa 0/1 isso recai na morfologia binária de sempre.
 Map<float> morphology(MapView<float> src, const Adjacency& adjacency, Morph operation);
 Map<int32_t> morphology(MapView<int32_t> src, const Adjacency& adjacency, Morph operation);
+
+// Elemento não-plano: uma calota esférica de altura `height` sobre a mesma
+// vizinhança, b(s) = height * raiz(1 - (|s|/r)^2), que vale height no centro e
+// zero na borda. Erosão é min f(x+s) - b(s), dilatação é max f(x-s) + b(s).
+// Com altura zero recai na plana.
+Map<float> morphology(MapView<float> src, const Adjacency& adjacency, Morph operation,
+                      float height);
+
+// Aberturas com o elemento crescendo de um em um, até `max_size`. O elemento
+// de tamanho n é a dilatação n vezes do elementar, alternando cruz e quadrado,
+// o que dá um octógono perto do disco e custa n passadas de 3x3 em vez de uma
+// de n ao quadrado. `surface` recebe a soma dos valores depois de cada
+// abertura, do tamanho 0 (a própria imagem) a max_size; a queda entre dois
+// tamanhos é quanto da imagem tinha aquele tamanho. O mapa devolvido diz, por
+// pixel, em que tamanho ele mais caiu.
+Map<float> granulometry(MapView<float> src, int max_size, std::vector<double>* surface);
 
 // Renumera cada componente conexa a partir de 1, mantendo o fundo em 0. Dois
 // pixels só entram na mesma componente se tiverem o mesmo rótulo de entrada.

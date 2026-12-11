@@ -78,12 +78,25 @@ quando a troca faria alguém depender de quem vem depois.
 | Frequência | espectro, filtros ideal/Butterworth/gaussiano em passa-baixa, passa-alta, passa-faixa e rejeita-faixa, notch posicionado, degradação por movimento e turbulência, filtro inverso, Wiener e mínimos quadrados restritos |
 | Wavelets | pirâmide gaussiana e laplaciana, DWT 2D com Haar, db2, db4 e sym4, limiar de wavelet |
 | Cor | canal em RGB, HSV, HSI, Lab, YCbCr e CMY, composição, gradiente vetorial, distância a uma cor, distância à amostra (esfera, caixa, Mahalanobis), pseudo-cor |
-| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância |
+| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância, granulometria |
 | Geometria | redimensionar, girar, recortar, espelhar, quantizar |
 | Entre estágios | combinar (soma, subtração, diferença absoluta, produto, divisão, mín, máx, média), métricas (RMSE, MAE, PSNR, SNR, SSIM), correlação com gabarito, co-ocorrência, overlay, ruído |
 
 Ruído tem gaussiano, rayleigh, gama, exponencial, uniforme, sal e pimenta e
 periódico, com semente fixa pra experimento repetir.
+
+A morfologia em escalar aceita elemento não-plano: uma calota esférica com a
+altura escolhida, que vale essa altura no centro e zero na borda da
+vizinhança. Altura zero é o elemento plano de sempre. A abertura com calota
+continua anti-extensiva e idempotente, e dilatar um impulso devolve a própria
+calota, que é a conferência mais direta.
+
+`granulometria` faz aberturas com o elemento crescendo de um em um e mede
+quanto cada uma tira. O elemento de tamanho n é o elementar dilatado n vezes,
+alternando cruz e quadrado, que dá um octógono perto do disco e custa n
+passadas de 3x3. O mapa diz em que tamanho cada pixel mais caiu, e a curva
+inteira sai pelo botão `copiar tabela`, em CSV. Com discos de raio 3 e 8 sobre
+fundo preto, os picos caem exatamente nos tamanhos 3 e 8.
 
 A transformada de distância aceita euclidiana exata (Felzenszwalb e
 Huttenlocher, separável) ou chanfro em D4 e D8.
@@ -416,6 +429,7 @@ Feito:
 - [x] notch posicionado pra ruído periódico
 - [x] crescimento de região e divisão e fusão
 - [x] curva na luminosidade de outro espaço, segmentação por amostra de cor
+- [x] morfologia com elemento não-plano e granulometria
 
 Falta:
 
