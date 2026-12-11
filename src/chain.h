@@ -306,6 +306,7 @@ struct IftOp {
     int base = 0;
     float radius = 1.5f;
     Tiebreak tiebreak = Tiebreak::Fifo;
+    float polarity = 0.0f;
     ForestOutput output = ForestOutput::Label;
     // A diferencial dá uma floresta ótima, mas na zona de empate o rótulo
     // depende da ordem em que as sementes vieram. Desligado, toda execução é
