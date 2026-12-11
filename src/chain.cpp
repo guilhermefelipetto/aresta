@@ -117,6 +117,39 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         return make_color(filter_frequency(in[0]->color.view(), op->shape, op->kind, op->cutoff,
                                            op->order, op->width, op->pad));
     }
+    if (const auto* op = std::get_if<TemplateMatchOp>(&params)) {
+        const MapView<float> imagem = in[0]->scalar.view();
+        const MapView<float> gabarito = in[1]->scalar.view();
+        if (gabarito.width > imagem.width || gabarito.height > imagem.height) {
+            *note = "o gabarito é maior que a imagem";
+            return {};
+        }
+        float menor = gabarito.at(0, 0);
+        float maior = menor;
+        for (int y = 0; y < gabarito.height; ++y) {
+            for (int x = 0; x < gabarito.width; ++x) {
+                menor = std::min(menor, gabarito.at(x, y));
+                maior = std::max(maior, gabarito.at(x, y));
+            }
+        }
+        if (maior <= menor) {
+            *note = "gabarito constante: correlação normalizada não existe";
+        }
+        bool fft = false;
+        Map<float> resposta = template_match(imagem, gabarito, &fft);
+        if (maior <= menor) {
+            return make_scalar(std::move(resposta));
+        }
+        std::string texto = fft ? "pela FFT, picos" : "direto, picos";
+        for (const MatchPeak& p : match_peaks(resposta.view(), gabarito.width, gabarito.height,
+                                              op->peaks)) {
+            char pico[48];
+            std::snprintf(pico, sizeof(pico), " (%d, %d) %.4f", p.x, p.y, p.score);
+            texto += pico;
+        }
+        *note = texto;
+        return make_scalar(std::move(resposta));
+    }
     if (const auto* op = std::get_if<PyramidOp>(&params)) {
         double erro = 0.0;
         Value out = in[0]->kind == ValueKind::Scalar
@@ -602,6 +635,9 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, TemplateMatchOp>) {
+                return {"correlação", 2, {ValueKind::Scalar, ValueKind::Scalar},
+                        ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, PyramidOp>) {
                 return {"pirâmide", 1, {ValueKind::Color}, ValueKind::Color,
                         Poly::ColorOrScalar};
@@ -1013,6 +1049,9 @@ const char* input_label(const OpParams& params, int k) {
     if (std::get_if<MetricsOp>(&params)) {
         return k == 0 ? "referência" : "medida";
     }
+    if (std::get_if<TemplateMatchOp>(&params)) {
+        return k == 0 ? "imagem" : "gabarito";
+    }
     if (std::get_if<ReconstructOp>(&params)) {
         return k == 0 ? "marcador" : "máscara";
     }
@@ -1073,6 +1112,8 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<TemplateMatchOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%d picos", op->peaks);
     } else if (const auto* op = std::get_if<PyramidOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%s, %d níveis",
                       op->kind == PyramidKind::Gaussian ? "gaussiana" : "laplaciana", op->levels);

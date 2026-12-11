@@ -207,6 +207,22 @@ sigma estimado pela mediana do HH do primeiro nível. Contra ruído gaussiano de
 sigma 0.05, o universal com db4 leva o RMSE de 0.0498 pra 0.0240 no duro e
 0.0286 no suave.
 
+## Correlação
+
+O estágio `correlação` recebe uma imagem e um gabarito, os dois escalares, e
+devolve a correlação cruzada normalizada do gabarito centrado em cada pixel.
+Ela vai de -1 a 1 e não liga pro brilho nem pro contraste da janela, que é
+onde a correlação crua erra: ela gosta de região clara, não de região
+parecida. O gabarito costuma sair de um `recortar` da própria imagem, e os
+maiores picos vão no resumo, cada um apagando em volta a área do gabarito pra
+que o mesmo objeto não apareça três vezes.
+
+O numerador é a correlação com o gabarito de média zero, e cai na FFT quando o
+gabarito é grande, como na convolução. Os desvios de cada janela saem de
+tabelas integrais em double. Onde o gabarito não cabe inteiro, ou onde a janela
+é constante, o mapa fica em zero. Contra a conta direta bate em 2e-7, e o pico
+do recorte dá 1.0 mesmo com a imagem em outro brilho e contraste.
+
 ## Textura por co-ocorrência
 
 O estágio `co-ocorrência` conta, para um deslocamento `(dx, dy)`, quantas vezes
@@ -340,10 +356,10 @@ Feito:
       momentos de Hu, descritores de Fourier, e o CSV deles
 - [x] textura por matriz de co-ocorrência
 - [x] pirâmide gaussiana e laplaciana, DWT 2D e denoising por limiar
+- [x] casamento por correlação normalizada
 
 Falta:
 
-- [ ] casamento por correlação
 - [ ] pincel de semente, IFT e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir
