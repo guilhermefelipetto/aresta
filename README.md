@@ -259,7 +259,16 @@ figura que vai pra artigo.
 
 ## Build
 
-Precisa de um compilador com C++20, CMake, Ninja e SDL2:
+Quem só quer rodar pega o AppImage na página de releases, que sai a cada tag.
+Ele é compilado no Ubuntu 24.04 e roda em distribuição com glibc dessa época
+pra frente. O seletor de arquivo usa o `zenity` do sistema, se existir.
+
+```bash
+chmod +x aresta-*.AppImage
+./aresta-*.AppImage imagem.png
+```
+
+Pra compilar, precisa de um compilador com C++20, CMake, Ninja e SDL2:
 
 ```bash
 sudo apt install build-essential cmake ninja-build libsdl2-dev libgl-dev
