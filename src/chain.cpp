@@ -403,6 +403,28 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
         return make_scalar(
             morphology(in[0]->scalar.view(), adjacency, op->operation, op->height));
     }
+    if (const auto* op = std::get_if<BilateralOp>(&params)) {
+        return in[0]->kind == ValueKind::Scalar
+                   ? make_scalar(bilateral(in[0]->scalar.view(), op->sigma_s, op->sigma_r))
+                   : make_color(bilateral(in[0]->color.view(), op->sigma_s, op->sigma_r));
+    }
+    if (const auto* op = std::get_if<NonLocalMeansOp>(&params)) {
+        return in[0]->kind == ValueKind::Scalar
+                   ? make_scalar(nonlocal_means(in[0]->scalar.view(), op->h, op->patch, op->search))
+                   : make_color(nonlocal_means(in[0]->color.view(), op->h, op->patch, op->search));
+    }
+    if (const auto* op = std::get_if<GuidedOp>(&params)) {
+        return in[0]->kind == ValueKind::Scalar
+                   ? make_scalar(guided_filter(in[0]->scalar.view(), op->radius, op->eps))
+                   : make_color(guided_filter(in[0]->color.view(), op->radius, op->eps));
+    }
+    if (const auto* op = std::get_if<SlicOp>(&params)) {
+        int quantos = 0;
+        Map<int32_t> rotulos = slic(in[0]->color.view(), op->superpixels, op->compactness,
+                                    op->iterations, &quantos);
+        *note = std::to_string(quantos) + " superpixels conexos";
+        return make_label(std::move(rotulos));
+    }
     if (const auto* op = std::get_if<GranulometryOp>(&params)) {
         std::vector<double> area;
         Map<float> tamanho = granulometry(in[0]->scalar.view(), op->max_size, &area);
@@ -732,6 +754,16 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, BilateralOp>) {
+                return {"bilateral", 1, {ValueKind::Color}, ValueKind::Color, Poly::ColorOrScalar};
+            } else if constexpr (std::is_same_v<T, NonLocalMeansOp>) {
+                return {"non-local means", 1, {ValueKind::Color}, ValueKind::Color,
+                        Poly::ColorOrScalar};
+            } else if constexpr (std::is_same_v<T, GuidedOp>) {
+                return {"filtro guiado", 1, {ValueKind::Color}, ValueKind::Color,
+                        Poly::ColorOrScalar};
+            } else if constexpr (std::is_same_v<T, SlicOp>) {
+                return {"SLIC", 1, {ValueKind::Color}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, GranulometryOp>) {
                 return {"granulometria", 1, {ValueKind::Scalar}, ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, SampleDistanceOp>) {
@@ -1219,6 +1251,17 @@ std::string stage_summary(const OpParams& params) {
             std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
                           op->radius);
         }
+    } else if (const auto* op = std::get_if<BilateralOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "sigma %.1f px, %.3f de valor", op->sigma_s,
+                      op->sigma_r);
+    } else if (const auto* op = std::get_if<NonLocalMeansOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "h %.3f, pedaço %d, busca %d", op->h, op->patch,
+                      op->search);
+    } else if (const auto* op = std::get_if<GuidedOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "raio %d, eps %.4f", op->radius, op->eps);
+    } else if (const auto* op = std::get_if<SlicOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%d pedidos, compacidade %.0f", op->superpixels,
+                      op->compactness);
     } else if (const auto* op = std::get_if<GranulometryOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "até o tamanho %d", op->max_size);
     } else if (const auto* op = std::get_if<CannyOp>(&params)) {

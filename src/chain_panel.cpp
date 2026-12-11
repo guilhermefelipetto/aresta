@@ -175,6 +175,9 @@ bool draw_operation_items(App& app) {
         {"Vizinhança", "filtro de ordem", RankOp{}, "um estágio de cor ou escalar"},
         {"Vizinhança", "redução adaptativa", AdaptiveOp{}, "um estágio de cor ou escalar"},
         {"Vizinhança", "mediana adaptativa", AdaptiveMedianOp{}, "um estágio de cor ou escalar"},
+        {"Vizinhança", "bilateral", BilateralOp{}, "um estágio de cor ou escalar"},
+        {"Vizinhança", "non-local means", NonLocalMeansOp{}, "um estágio de cor ou escalar"},
+        {"Vizinhança", "filtro guiado", GuidedOp{}, "um estágio de cor ou escalar"},
 
         {"Frequência", "espectro", SpectrumOp{}, "um estágio de cor ou escalar"},
         {"Frequência", "filtro de frequência", FreqFilterOp{}, "um estágio de cor ou escalar"},
@@ -212,6 +215,7 @@ bool draw_operation_items(App& app) {
         {"Binário", "componentes", ComponentsOp{}, "um estágio de rótulo, tipo threshold"},
         {"Binário", "distância", DistanceOp{}, "um estágio de rótulo"},
         {"Binário", "granulometria", GranulometryOp{}, "um estágio escalar"},
+        {"Binário", "SLIC", SlicOp{}, "um estágio de cor"},
 
         {"Geometria", "redimensionar", ResizeOp{}, "um estágio qualquer"},
         {"Geometria", "girar", RotateOp{}, "um estágio qualquer"},
@@ -1179,6 +1183,36 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                             apoio("calota esférica: vale a altura no centro e zero na borda");
                         }
                     }
+                } else if (auto* op = std::get_if<BilateralOp>(&stage.params)) {
+                    dirty |= ImGui::SliderFloat("##p", &op->sigma_s, 0.5f, 10.0f, "sigma %.1f px");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##r", &op->sigma_r, 0.005f, 1.0f,
+                                                "%.3f de valor", ImGuiSliderFlags_Logarithmic);
+                    apoio("em cor a diferença é medida com gama, a média sai no linear");
+                } else if (auto* op = std::get_if<NonLocalMeansOp>(&stage.params)) {
+                    dirty |= ImGui::SliderFloat("##p", &op->h, 0.005f, 0.5f, "h %.3f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##pr", &op->patch, 1, 5, "pedaço de raio %d");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##sr", &op->search, 2, 15, "busca de raio %d");
+                    apoio("custa uma passada por deslocamento da busca: raio 7 são 224");
+                } else if (auto* op = std::get_if<GuidedOp>(&stage.params)) {
+                    dirty |= ImGui::SliderInt("##p", &op->radius, 1, 32, "raio %d");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##e", &op->eps, 1e-5f, 1.0f, "eps %.5f",
+                                                ImGuiSliderFlags_Logarithmic);
+                    apoio("guia é a própria entrada em escalar e a luminância em cor; eps "
+                          "maior alisa mais");
+                } else if (auto* op = std::get_if<SlicOp>(&stage.params)) {
+                    dirty |= ImGui::SliderInt("##p", &op->superpixels, 10, 5000, "%d pedidos",
+                                              ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderFloat("##c", &op->compactness, 1.0f, 60.0f,
+                                                "compacidade %.0f");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##i", &op->iterations, 1, 20, "%d iterações");
+                    apoio("compacidade alta dá bloco quadrado; baixa segue a borda");
                 } else if (auto* op = std::get_if<GranulometryOp>(&stage.params)) {
                     dirty |= ImGui::SliderInt("##p", &op->max_size, 1, 40, "até o tamanho %d");
                     apoio("aberturas crescendo de um em um; o mapa diz em que tamanho cada "

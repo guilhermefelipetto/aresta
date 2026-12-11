@@ -13,6 +13,8 @@
 #include "regions.h"
 #include "restore.h"
 #include "segment.h"
+#include "slic.h"
+#include "smoothing.h"
 #include "ops.h"
 #include "kernel.h"
 #include "metrics.h"
@@ -256,6 +258,24 @@ struct SampleDistanceOp {
     Space space = Space::RGB;
     SampleMetric metric = SampleMetric::Mahalanobis;
 };
+struct BilateralOp {
+    float sigma_s = 2.0f;
+    float sigma_r = 0.1f;
+};
+struct NonLocalMeansOp {
+    float h = 0.06f;
+    int patch = 3;
+    int search = 7;
+};
+struct GuidedOp {
+    int radius = 4;
+    float eps = 0.01f;
+};
+struct SlicOp {
+    int superpixels = 400;
+    float compactness = 10.0f;
+    int iterations = 10;
+};
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -301,7 +321,8 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
-                              SplitMergeOp, SampleDistanceOp, GranulometryOp>;
+                              SplitMergeOp, SampleDistanceOp, GranulometryOp, BilateralOp,
+                              NonLocalMeansOp, GuidedOp, SlicOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;
