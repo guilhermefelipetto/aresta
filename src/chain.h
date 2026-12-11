@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "convolve.h"
+#include "cooccurrence.h"
 #include "geometry.h"
 #include "metrics.h"
 #include "fft.h"
@@ -92,6 +93,16 @@ struct MetricsOp {
     // Em cor, a literatura de PSNR e SSIM mede sobre o valor com gama. Medir
     // no linear dá número que não bate com paper nenhum.
     bool on_srgb = true;
+};
+// Sai a matriz L x L, pra ver onde a massa está; os descritores vão no resumo.
+struct CooccurrenceOp {
+    int levels = 8;
+    int dx = 1;
+    int dy = 0;
+    bool symmetric = false;
+    // Sem isso as faixas de nível cobrem 0 a 1. Gradiente e distância moram
+    // fora dessa faixa, e aí cairia tudo no último nível.
+    bool range_from_input = false;
 };
 struct CannyOp {
     float sigma = 1.2f;
@@ -243,7 +254,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               LogEdgeOp, AdaptiveThresholdOp, MultiOtsuOp,
                               HoughAccumulatorOp, HoughLinesOp, HoughCirclesOp, WatershedOp,
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
-                              MetricsOp>;
+                              MetricsOp, CooccurrenceOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

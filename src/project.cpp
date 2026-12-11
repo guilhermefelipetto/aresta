@@ -69,7 +69,8 @@ namespace {
     X(CropOp, "recortar")                         \
     X(FlipOp, "espelhar")                         \
     X(QuantizeOp, "quantizar")                    \
-    X(MetricsOp, "metricas")
+    X(MetricsOp, "metricas")                      \
+    X(CooccurrenceOp, "coocorrencia")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -457,6 +458,13 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(CooccurrenceOp& op, V& v) {
+    v.campo("niveis", op.levels);
+    v.campo("dx", op.dx);
+    v.campo("dy", op.dy);
+    v.campo("simetrica", op.symmetric);
+    v.campo("faixa-da-entrada", op.range_from_input);
 }
 template <class V> void campos(FlipOp& op, V& v) {
     v.campo("horizontal", op.horizontal);

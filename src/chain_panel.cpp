@@ -212,6 +212,7 @@ bool draw_operation_items(App& app) {
 
         {nullptr, "combinar", CombineOp{}, "dois estágios do mesmo tipo"},
         {nullptr, "métricas", MetricsOp{}, "dois estágios do mesmo tipo"},
+        {nullptr, "co-ocorrência", CooccurrenceOp{}, "um estágio escalar"},
         {nullptr, "overlay", OverlayOp{}, "um estágio de cor e um de rótulo"},
         {nullptr, "ruído", NoiseOp{}, "um estágio de cor ou escalar"},
     };
@@ -649,6 +650,18 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<CooccurrenceOp>(&stage.params)) {
+                    dirty |= ImGui::SliderInt("##p", &op->levels, 2, 256, "%d níveis",
+                                              ImGuiSliderFlags_Logarithmic);
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##dx", &op->dx, -8, 8, "dx %d");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##dy", &op->dy, -8, 8, "dy %d");
+                    dirty |= ImGui::Checkbox("simétrica", &op->symmetric);
+                    dirty |= ImGui::Checkbox("faixa da entrada", &op->range_from_input);
+                    apoio(op->range_from_input
+                              ? "os níveis cobrem do mínimo ao máximo da entrada"
+                              : "os níveis cobrem de 0 a 1");
                 } else if (auto* op = std::get_if<HoughAccumulatorOp>(&stage.params)) {
                     dirty |= ImGui::SliderInt("##p", &op->thetas, 64, 720, "%d ângulos");
                     ImGui::SetNextItemWidth(-1.0f);

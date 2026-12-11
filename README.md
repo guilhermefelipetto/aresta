@@ -184,6 +184,24 @@ e 0.279 girada no primeiro termo. Reamostrada, dá 0.268 e 0.262, contra 0.260 d
 elipse contínua. Isolando um rótulo, a janela desenha a fronteira refeita só
 com os termos até `|u|` escolhido, por cima da original.
 
+## Textura por co-ocorrência
+
+O estágio `co-ocorrência` conta, para um deslocamento `(dx, dy)`, quantas vezes
+o nível `i` aparece com o nível `j` ao lado, e devolve a matriz L x L
+normalizada como mapa, pra ver onde a massa cai. Os seis descritores do
+Gonzalez vão no resumo: probabilidade máxima, correlação, contraste,
+uniformidade, homogeneidade e entropia. A homogeneidade é a do livro, com
+`1 + |i - j|` no denominador; o `scikit-image` usa o quadrado e dá outro número.
+
+Por padrão os níveis cobrem de 0 a 1. Pra gradiente ou distância, que moram
+fora dessa faixa, `faixa da entrada` espalha os níveis entre o mínimo e o
+máximo do que entra. Numa imagem de nível único a correlação não existe, e o
+resumo diz isso em vez de inventar um zero.
+
+A matriz bate com o exemplo da documentação do `graycomatrix`, um xadrez dá
+correlação -1 na horizontal e +1 na diagonal, e ruído uniforme em 8 níveis dá
+contraste 10.52 contra 10.5 da conta e entropia de 6.0 bits.
+
 ## Curva
 
 `Ferramentas > Curva` é a família de transformação de intensidade: negativo,
@@ -288,11 +306,11 @@ Feito:
 - [x] métricas de erro entre estágios: RMSE, MAE, PSNR, SNR e SSIM
 - [x] descritores de região: fronteira, código de cadeia, casco convexo,
       momentos de Hu, descritores de Fourier, e o CSV deles
+- [x] textura por matriz de co-ocorrência
 
 Falta:
 
-- [ ] textura por co-ocorrência, wavelets,
-      casamento por correlação
+- [ ] wavelets e casamento por correlação
 - [ ] pincel de semente, IFT e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar
 - [ ] modo bench: rodar sobre dataset, cronometrar, medir

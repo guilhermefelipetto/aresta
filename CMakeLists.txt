@@ -68,6 +68,7 @@ add_executable(aresta
     src/kernel.cpp
     src/kernel_window.cpp
     src/metrics.cpp
+    src/cooccurrence.cpp
     src/morphology.cpp
     src/ops.cpp
     src/project.cpp

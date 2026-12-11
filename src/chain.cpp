@@ -308,6 +308,34 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         *note = texto;
         return make_label(std::move(saida));
     }
+    if (const auto* op = std::get_if<CooccurrenceOp>(&params)) {
+        const MapView<float> entrada = in[0]->scalar.view();
+        float baixo = 0.0f;
+        float alto = 1.0f;
+        if (op->range_from_input && entrada.width > 0 && entrada.height > 0) {
+            baixo = alto = entrada.at(0, 0);
+            for (int y = 0; y < entrada.height; ++y) {
+                for (int x = 0; x < entrada.width; ++x) {
+                    baixo = std::min(baixo, entrada.at(x, y));
+                    alto = std::max(alto, entrada.at(x, y));
+                }
+            }
+        }
+        Map<float> matriz =
+            cooccurrence(entrada, op->levels, op->dx, op->dy, baixo, alto, op->symmetric);
+        const CooccurrenceStats t = cooccurrence_stats(matriz.view());
+        char aviso[256];
+        char correlacao[24];
+        std::snprintf(correlacao, sizeof(correlacao),
+                      t.correlation_defined ? "%.4f" : "indefinida", t.correlation);
+        std::snprintf(aviso, sizeof(aviso),
+                      "pmax %.4f, correlação %s, contraste %.4f, uniformidade %.4f, "
+                      "homogeneidade %.4f, entropia %.4f bits",
+                      t.max_probability, correlacao, t.contrast, t.uniformity, t.homogeneity,
+                      t.entropy);
+        *note = aviso;
+        return make_scalar(std::move(matriz));
+    }
     if (const auto* op = std::get_if<HoughAccumulatorOp>(&params)) {
         return make_scalar(hough_accumulator(in[0]->label.view(), op->thetas, op->rhos));
     }
@@ -530,6 +558,8 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, CooccurrenceOp>) {
+                return {"co-ocorrência", 1, {ValueKind::Scalar}, ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, HoughAccumulatorOp>) {
                 return {"acumulador de Hough", 1, {ValueKind::Label}, ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, HoughLinesOp>) {
@@ -991,6 +1021,10 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<CooccurrenceOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%d níveis, desloca (%d, %d)%s%s", op->levels,
+                      op->dx, op->dy, op->symmetric ? ", simétrica" : "",
+                      op->range_from_input ? ", faixa da entrada" : "");
     } else if (const auto* op = std::get_if<HoughAccumulatorOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d ângulos por %d distâncias", op->thetas,
                       op->rhos);
