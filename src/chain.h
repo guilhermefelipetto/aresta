@@ -16,6 +16,7 @@
 #include "kernel.h"
 #include "metrics.h"
 #include "morphology.h"
+#include "template_match.h"
 #include "value.h"
 #include "wavelet.h"
 
@@ -229,6 +230,9 @@ struct WaveletShrinkOp {
     bool universal = true;
     float threshold = 0.05f;
 };
+// Imagem e gabarito, os dois escalares. Sai o mapa de correlação normalizada
+// e os maiores picos vão no resumo.
+struct TemplateMatchOp { int peaks = 3; };
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -272,7 +276,7 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               HoughAccumulatorOp, HoughLinesOp, HoughCirclesOp, WatershedOp,
                               ResizeOp, RotateOp, CropOp, FlipOp, QuantizeOp,
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
-                              WaveletShrinkOp>;
+                              WaveletShrinkOp, TemplateMatchOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;

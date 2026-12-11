@@ -217,6 +217,7 @@ bool draw_operation_items(App& app) {
         {nullptr, "combinar", CombineOp{}, "dois estágios do mesmo tipo"},
         {nullptr, "métricas", MetricsOp{}, "dois estágios do mesmo tipo"},
         {nullptr, "co-ocorrência", CooccurrenceOp{}, "um estágio escalar"},
+        {nullptr, "correlação", TemplateMatchOp{}, "imagem e gabarito escalares"},
         {nullptr, "overlay", OverlayOp{}, "um estágio de cor e um de rótulo"},
         {nullptr, "ruído", NoiseOp{}, "um estágio de cor ou escalar"},
     };
@@ -654,6 +655,10 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<TemplateMatchOp>(&stage.params)) {
+                    dirty |= ImGui::SliderInt("##p", &op->peaks, 1, 20, "%d picos no resumo");
+                    apoio("o gabarito sai de um recorte; um pico apaga em volta a área do "
+                          "gabarito");
                 } else if (auto* op = std::get_if<PyramidOp>(&stage.params)) {
                     int kind = static_cast<int>(op->kind);
                     if (ImGui::Combo("##p", &kind, "gaussiana\0laplaciana\0")) {

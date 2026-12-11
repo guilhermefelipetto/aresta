@@ -73,7 +73,8 @@ namespace {
     X(CooccurrenceOp, "coocorrencia")             \
     X(PyramidOp, "piramide")                      \
     X(DwtOp, "dwt")                               \
-    X(WaveletShrinkOp, "limiar-wavelet")
+    X(WaveletShrinkOp, "limiar-wavelet")          \
+    X(TemplateMatchOp, "correlacao")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -465,6 +466,7 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
 }
+template <class V> void campos(TemplateMatchOp& op, V& v) { v.campo("picos", op.peaks); }
 template <class V> void campos(PyramidOp& op, V& v) {
     v.enumeracao("tipo", op.kind, kPyramid);
     v.campo("niveis", op.levels);

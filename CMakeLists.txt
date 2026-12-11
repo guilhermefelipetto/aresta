@@ -78,6 +78,7 @@ add_executable(aresta
     src/sheet.cpp
     src/sheet_window.cpp
     src/spaces.cpp
+    src/template_match.cpp
     src/texture.cpp
     src/ui.cpp
     src/value.cpp
