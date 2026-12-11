@@ -181,6 +181,10 @@ bool draw_operation_items(App& app) {
         {"Frequência", "degradar", DegradeOp{}, "um estágio de cor ou escalar"},
         {"Frequência", "restaurar", RestoreOp{}, "um estágio de cor ou escalar"},
 
+        {"Wavelets", "pirâmide", PyramidOp{}, "um estágio de cor ou escalar"},
+        {"Wavelets", "DWT", DwtOp{}, "um estágio de cor ou escalar"},
+        {"Wavelets", "limiar de wavelet", WaveletShrinkOp{}, "um estágio de cor ou escalar"},
+
         {"Cor", "canal", ChannelOp{}, "um estágio de cor"},
         {"Cor", "compor", ComposeOp{}, "três estágios escalares"},
         {"Cor", "gradiente de cor", ColorGradientOp{}, "um estágio de cor"},
@@ -650,6 +654,49 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<PyramidOp>(&stage.params)) {
+                    int kind = static_cast<int>(op->kind);
+                    if (ImGui::Combo("##p", &kind, "gaussiana\0laplaciana\0")) {
+                        op->kind = static_cast<PyramidKind>(kind);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##n", &op->levels, 1, 8, "%d níveis");
+                } else if (auto* op = std::get_if<DwtOp>(&stage.params)) {
+                    int w = static_cast<int>(op->wavelet);
+                    if (ImGui::Combo("##p", &w, "Haar\0db2\0db4\0sym4\0")) {
+                        op->wavelet = static_cast<Wavelet>(w);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##n", &op->levels, 1, 8, "%d níveis");
+                    dirty |= ImGui::Checkbox("esticar cada sub-banda", &op->per_band);
+                    apoio(op->per_band ? "cada sub-banda vai pra 0 a 1 separada: é figura, não "
+                                         "coeficiente"
+                                       : "coeficientes crus; a aproximação ganha 2x por nível "
+                                         "e apaga o resto na tela");
+                } else if (auto* op = std::get_if<WaveletShrinkOp>(&stage.params)) {
+                    int w = static_cast<int>(op->wavelet);
+                    if (ImGui::Combo("##p", &w, "Haar\0db2\0db4\0sym4\0")) {
+                        op->wavelet = static_cast<Wavelet>(w);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    dirty |= ImGui::SliderInt("##n", &op->levels, 1, 8, "%d níveis");
+                    ImGui::SetNextItemWidth(-1.0f);
+                    int s = static_cast<int>(op->shrink);
+                    if (ImGui::Combo("##s", &s, "corte duro\0corte suave\0")) {
+                        op->shrink = static_cast<Shrink>(s);
+                        dirty = true;
+                    }
+                    dirty |= ImGui::Checkbox("limiar universal", &op->universal);
+                    if (op->universal) {
+                        apoio("sigma pela mediana do HH do primeiro nível, vezes raiz de 2 ln N");
+                    } else {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        dirty |= ImGui::SliderFloat("##t", &op->threshold, 0.0005f, 1.0f,
+                                                    "limiar %.4f", ImGuiSliderFlags_Logarithmic);
+                    }
                 } else if (auto* op = std::get_if<CooccurrenceOp>(&stage.params)) {
                     dirty |= ImGui::SliderInt("##p", &op->levels, 2, 256, "%d níveis",
                                               ImGuiSliderFlags_Logarithmic);
