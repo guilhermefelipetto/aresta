@@ -403,6 +403,64 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
         return make_scalar(
             morphology(in[0]->scalar.view(), adjacency, op->operation, op->height));
     }
+    if (const auto* op = std::get_if<IftOp>(&params)) {
+        const Value& imagem = *in[0];
+        const Value& sementes = *in[1];
+        if (imagem.width() != sementes.width() || imagem.height() != sementes.height()) {
+            *note = "imagem e sementes de tamanhos diferentes";
+            return {};
+        }
+        const Adjacency adj = adjacency_by_radius(op->radius);
+        Forest f = ift_on_image(imagem.scalar.view(), sementes.label.view(), adj, op->function,
+                                op->arc, op->levels, op->base, op->tiebreak);
+        int32_t maior = 0;
+        for (std::size_t i = 0; i < f.cost.count(); ++i) {
+            if (f.cost.data[i] != kInfiniteCost) maior = std::max(maior, f.cost.data[i]);
+        }
+        char aviso[128];
+        std::snprintf(aviso, sizeof(aviso), "%lld de %zu pixels conquistados, custo máximo %d",
+                      f.conquered, f.cost.count(), maior);
+        *note = aviso;
+        switch (op->output) {
+            case ForestOutput::Label:
+                return make_label(std::move(f.label));
+            case ForestOutput::Root: {
+                // Índice + 1, pra raiz no pixel 0 não virar fundo.
+                for (std::size_t i = 0; i < f.root.count(); ++i) f.root.data[i] += 1;
+                return make_label(std::move(f.root));
+            }
+            case ForestOutput::Pred: {
+                Map<int32_t> dir(f.pred.width, f.pred.height);
+                for (int y = 0; y < dir.height; ++y) {
+                    for (int x = 0; x < dir.width; ++x) {
+                        const int p = f.pred.view().at(x, y);
+                        int32_t d = 0;
+                        if (p >= 0) {
+                            const int dx = p % dir.width - x;
+                            const int dy = p / dir.width - y;
+                            for (std::size_t k = 0; k < adj.offsets.size(); ++k) {
+                                if (adj.offsets[k].dx == dx && adj.offsets[k].dy == dy) {
+                                    d = static_cast<int32_t>(k) + 1;
+                                }
+                            }
+                        }
+                        dir.view().at(x, y) = d;
+                    }
+                }
+                return make_label(std::move(dir));
+            }
+            case ForestOutput::Cost: {
+                Map<float> custo(f.cost.width, f.cost.height);
+                for (std::size_t i = 0; i < custo.count(); ++i) {
+                    custo.data[i] = f.cost.data[i] == kInfiniteCost
+                                        ? static_cast<float>(maior)
+                                        : static_cast<float>(f.cost.data[i]);
+                }
+                return make_scalar(std::move(custo));
+            }
+        }
+        return {};
+    }
     if (const auto* op = std::get_if<SeedsOp>(&params)) {
         Map<int32_t> mapa = rasterize_seeds(op->seeds, in[0]->width(), in[0]->height());
         long long por_rotulo[9] = {};
@@ -769,6 +827,9 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, IftOp>) {
+                return {"IFT", 2, {ValueKind::Scalar, ValueKind::Label},
+                        op.output == ForestOutput::Cost ? ValueKind::Scalar : ValueKind::Label};
             } else if constexpr (std::is_same_v<T, SeedsOp>) {
                 return {"sementes", 1, {ValueKind::Color}, ValueKind::Label, Poly::Any};
             } else if constexpr (std::is_same_v<T, BilateralOp>) {
@@ -1217,6 +1278,9 @@ const char* input_label(const OpParams& params, int k) {
     if (std::get_if<SampleDistanceOp>(&params)) {
         return k == 0 ? "imagem" : "amostra";
     }
+    if (std::get_if<IftOp>(&params)) {
+        return k == 0 ? "peso" : "sementes";
+    }
     if (std::get_if<ReconstructOp>(&params)) {
         return k == 0 ? "marcador" : "máscara";
     }
@@ -1268,6 +1332,11 @@ std::string stage_summary(const OpParams& params) {
             std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
                           op->radius);
         }
+    } else if (const auto* op = std::get_if<IftOp>(&params)) {
+        static const char* saidas[] = {"rótulo", "custo", "raiz", "predecessor"};
+        std::snprintf(buffer, sizeof(buffer), "%s, %s, %d níveis%s, %s", path_function_name(op->function),
+                      arc_weight_name(op->arc), op->levels, op->base > 0 ? " + base" : "",
+                      saidas[static_cast<int>(op->output)]);
     } else if (const auto* op = std::get_if<SeedsOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d traços", op->seeds.active);
     } else if (const auto* op = std::get_if<BilateralOp>(&params)) {

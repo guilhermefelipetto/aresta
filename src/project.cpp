@@ -85,7 +85,8 @@ namespace {
     X(NonLocalMeansOp, "non-local-means")         \
     X(GuidedOp, "filtro-guiado")                  \
     X(SlicOp, "slic")                             \
-    X(SeedsOp, "sementes")
+    X(SeedsOp, "sementes")                        \
+    X(IftOp, "ift")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -119,6 +120,10 @@ constexpr const char* kFreqKind[] = {"passa-baixa", "passa-alta", "passa-faixa",
 constexpr const char* kColormap[] = {"cinza", "viridis", "magma", "turbo", "hot"};
 constexpr const char* kBorder[] = {"zero", "estender", "espelhar", "circular"};
 constexpr const char* kConvPath[] = {"auto", "espacial", "frequencia"};
+constexpr const char* kPathFunction[] = {"fmax", "fsum"};
+constexpr const char* kArcWeight[] = {"destino", "media", "diferenca"};
+constexpr const char* kTiebreak[] = {"fifo", "lifo"};
+constexpr const char* kForestOutput[] = {"rotulo", "custo", "raiz", "predecessor"};
 constexpr const char* kCurveTarget[] = {"rgb", "lab-l", "hsi-i", "hsv-v", "ycbcr-y"};
 constexpr const char* kSampleMetric[] = {"euclidiana", "caixa", "mahalanobis"};
 constexpr const char* kGrowRule[] = {"media-da-semente", "media-corrente"};
@@ -522,6 +527,15 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(IftOp& op, V& v) {
+    v.enumeracao("funcao", op.function, kPathFunction);
+    v.enumeracao("arco", op.arc, kArcWeight);
+    v.campo("niveis", op.levels);
+    v.campo("base", op.base);
+    v.campo("raio", op.radius);
+    v.enumeracao("empate", op.tiebreak, kTiebreak);
+    v.enumeracao("saida", op.output, kForestOutput);
 }
 template <class V> void campos(SeedsOp& op, V& v) { v.tracos(op.seeds); }
 template <class V> void campos(BilateralOp& op, V& v) {

@@ -64,6 +64,7 @@ add_executable(aresta
     src/geometry.cpp
     src/histogram.cpp
     src/histogram_window.cpp
+    src/ift.cpp
     src/image.cpp
     src/kernel.cpp
     src/kernel_window.cpp
