@@ -12,6 +12,7 @@
 #include "histogram.h"
 #include "morphology.h"
 #include "ops.h"
+#include "random_walker.h"
 
 namespace {
 
@@ -402,6 +403,47 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note, std:
         }
         return make_scalar(
             morphology(in[0]->scalar.view(), adjacency, op->operation, op->height));
+    }
+    if (const auto* op = std::get_if<FelzenszwalbOp>(&params)) {
+        int quantas = 0;
+        Map<int32_t> rotulos = felzenszwalb(in[0]->color.view(), op->sigma, op->k, op->min_size, &quantas);
+        *note = std::to_string(quantas) + " regiões";
+        return make_label(std::move(rotulos));
+    }
+    if (const auto* op = std::get_if<GraphCutOp>(&params)) {
+        const Value& imagem = *in[0];
+        const Value& sementes = *in[1];
+        if (imagem.width() != sementes.width() || imagem.height() != sementes.height()) {
+            *note = "imagem e sementes de tamanhos diferentes";
+            return {};
+        }
+        GraphCutStats st;
+        Map<int32_t> rotulos = graph_cut(imagem.scalar.view(), sementes.label.view(),
+                                         adjacency_by_radius(op->radius), op->sigma, op->lambda, &st);
+        char aviso[160];
+        std::snprintf(aviso, sizeof(aviso), "fluxo %lld, corte %lld, objeto %lld px", st.flow, st.cut,
+                      st.object);
+        *note = aviso;
+        return make_label(std::move(rotulos));
+    }
+    if (const auto* op = std::get_if<RandomWalkerOp>(&params)) {
+        const Value& imagem = *in[0];
+        const Value& sementes = *in[1];
+        if (imagem.width() != sementes.width() || imagem.height() != sementes.height()) {
+            *note = "imagem e sementes de tamanhos diferentes";
+            return {};
+        }
+        RandomWalkerResult r = random_walker(imagem.scalar.view(), sementes.label.view(),
+                                             adjacency_by_radius(op->radius), op->beta);
+        if (!r.error.empty()) {
+            *note = r.error;
+            return {};
+        }
+        *note = std::to_string(r.labels) + " rótulos";
+        if (op->probability) {
+            return make_scalar(std::move(r.probability));
+        }
+        return make_label(std::move(r.label));
     }
     if (const auto* op = std::get_if<IftOp>(&params)) {
         const Value& imagem = *in[0];
@@ -897,6 +939,13 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, FelzenszwalbOp>) {
+                return {"Felzenszwalb", 1, {ValueKind::Color}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, GraphCutOp>) {
+                return {"graph cut", 2, {ValueKind::Scalar, ValueKind::Label}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, RandomWalkerOp>) {
+                return {"random walker", 2, {ValueKind::Scalar, ValueKind::Label},
+                        op.probability ? ValueKind::Scalar : ValueKind::Label};
             } else if constexpr (std::is_same_v<T, IftOp>) {
                 return {"IFT", 2, {ValueKind::Scalar, ValueKind::Label},
                         op.output == ForestOutput::Cost ? ValueKind::Scalar : ValueKind::Label};
@@ -1351,6 +1400,9 @@ const char* input_label(const OpParams& params, int k) {
     if (std::get_if<IftOp>(&params)) {
         return k == 0 ? "peso" : "sementes";
     }
+    if (std::get_if<GraphCutOp>(&params) || std::get_if<RandomWalkerOp>(&params)) {
+        return k == 0 ? "imagem" : "sementes";
+    }
     if (std::get_if<ReconstructOp>(&params)) {
         return k == 0 ? "marcador" : "máscara";
     }
@@ -1402,6 +1454,14 @@ std::string stage_summary(const OpParams& params) {
             std::snprintf(buffer, sizeof(buffer), "%s, raio %.2f", morph_name(op->operation),
                           op->radius);
         }
+    } else if (const auto* op = std::get_if<FelzenszwalbOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "k %.0f, sigma %.1f, mínimo %d", op->k, op->sigma,
+                      op->min_size);
+    } else if (const auto* op = std::get_if<GraphCutOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "sigma %.3f, lambda %.3f", op->sigma, op->lambda);
+    } else if (const auto* op = std::get_if<RandomWalkerOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "beta %.0f%s", op->beta,
+                      op->probability ? ", probabilidade" : "");
     } else if (const auto* op = std::get_if<IftOp>(&params)) {
         static const char* saidas[] = {"rótulo", "custo", "raiz", "predecessor"};
         std::snprintf(buffer, sizeof(buffer), "%s, %s, %d níveis%s, %s", path_function_name(op->function),

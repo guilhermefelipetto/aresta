@@ -8,6 +8,7 @@
 #include "convolve.h"
 #include "cooccurrence.h"
 #include "geometry.h"
+#include "graph_segment.h"
 #include "ift.h"
 #include "metrics.h"
 #include "fft.h"
@@ -316,6 +317,21 @@ struct IftOp {
     // as próprias sementes e confere tudo antes de servir.
     std::shared_ptr<IftCache> cache = std::make_shared<IftCache>();
 };
+struct FelzenszwalbOp {
+    float sigma = 0.8f;
+    float k = 300.0f;
+    int min_size = 50;
+};
+struct GraphCutOp {
+    float sigma = 0.05f;
+    float lambda = 0.0f;
+    float radius = 1.5f;
+};
+struct RandomWalkerOp {
+    float beta = 90.0f;
+    float radius = 1.0f;
+    bool probability = false;  // a probabilidade do rótulo 1 no lugar do rótulo
+};
 struct BitPlaneOp { int plane = 7; };
 struct ColorGradientOp { Space space = Space::Lab; };
 struct ColorDistanceOp {
@@ -362,7 +378,8 @@ using OpParams = std::variant<SourceOp, ExposureOp, ContrastOp, GammaOp, InvertO
                               MetricsOp, CooccurrenceOp, PyramidOp, DwtOp,
                               WaveletShrinkOp, TemplateMatchOp, NotchOp, RegionGrowOp,
                               SplitMergeOp, SampleDistanceOp, GranulometryOp, BilateralOp,
-                              NonLocalMeansOp, GuidedOp, SlicOp, SeedsOp, IftOp>;
+                              NonLocalMeansOp, GuidedOp, SlicOp, SeedsOp, IftOp,
+                              FelzenszwalbOp, GraphCutOp, RandomWalkerOp>;
 
 // Operação que aceita mais de um tipo e devolve o que recebeu. Convolução não
 // entra em rótulo porque interpolar índice de região não quer dizer nada;
