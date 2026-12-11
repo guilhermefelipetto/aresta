@@ -75,6 +75,7 @@ add_executable(aresta
     src/geometry.cpp
     src/graph.cpp
     src/graph_algorithms.cpp
+    src/graph_window.cpp
     src/graph_segment.cpp
     src/histogram.cpp
     src/histogram_window.cpp
