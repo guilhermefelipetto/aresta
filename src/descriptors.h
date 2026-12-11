@@ -38,6 +38,22 @@ std::vector<Point> convex_hull(const std::vector<Point>& pixels);
 
 double polygon_area(const std::vector<Point>& polygon);
 
+constexpr int kFourierTerms = 10;
+
+// Descritores de Fourier da fronteira tomada como x - jy, com y virado pra que
+// a volta do seguimento, anti-horária na tela, tenha a(1) dominante. Saem os
+// módulos |a(u)| / |a(1)| na ordem u = -1, 2, -2, 3, -3, ..., que é a ordem de
+// frequência. Tirar a(0) apaga a translação, dividir por |a(1)| apaga a
+// escala, e ficar só com o módulo apaga rotação e ponto de partida. O
+// primeiro termo é o quanto a forma foge do círculo pro lado da elipse.
+void fourier_descriptors(const std::vector<Point>& boundary, double out[kFourierTerms]);
+
+// Fronteira refeita só com as frequências |u| <= terms, em coordenada de
+// pixel. Com poucos termos sobra o contorno grosso; é o que mostra quanto de
+// forma cada termo carrega.
+std::vector<std::pair<double, double>> fourier_reconstruct(const std::vector<Point>& boundary,
+                                                           int terms);
+
 struct Shape {
     int32_t label = 0;
     int area = 0;
@@ -71,6 +87,8 @@ struct Shape {
     // Guardados crus; quem mostra costuma usar o log do módulo, porque eles
     // variam por ordens de grandeza.
     double hu[7] = {};
+
+    double fourier[kFourierTerms] = {};
 };
 
 std::vector<Shape> describe_regions(MapView<int32_t> labels);

@@ -174,6 +174,16 @@ mais redonda que um círculo, é região pequena demais pra medida valer.
 Área, centroide, eixos, excentricidade, orientação e os momentos de Hu conferem
 com o `regionprops` do `scikit-image`; os Hu batem em dez dígitos.
 
+Os descritores de Fourier tratam a fronteira como sequência complexa e guardam
+`|a(u)| / |a(1)|` para as dez frequências mais baixas, alternando o lado
+negativo e o positivo. Sem `a(0)` some a translação, dividindo por `|a(1)|` some
+a escala, e o módulo apaga rotação e ponto de partida. Antes da DFT a fronteira
+é reamostrada por comprimento de arco, porque o seguimento dá um ponto por
+passo e passo diagonal anda raiz de 2: sem isso uma elipse 2:1 dá 0.248 deitada
+e 0.279 girada no primeiro termo. Reamostrada, dá 0.268 e 0.262, contra 0.260 da
+elipse contínua. Isolando um rótulo, a janela desenha a fronteira refeita só
+com os termos até `|u|` escolhido, por cima da original.
+
 ## Curva
 
 `Ferramentas > Curva` é a família de transformação de intensidade: negativo,
@@ -277,11 +287,11 @@ Feito:
 - [x] exportar o pipeline como figura, com legenda e fundo transparente
 - [x] métricas de erro entre estágios: RMSE, MAE, PSNR, SNR e SSIM
 - [x] descritores de região: fronteira, código de cadeia, casco convexo,
-      momentos de Hu, e o CSV deles
+      momentos de Hu, descritores de Fourier, e o CSV deles
 
 Falta:
 
-- [ ] descritores de Fourier, textura por co-ocorrência, wavelets,
+- [ ] textura por co-ocorrência, wavelets,
       casamento por correlação
 - [ ] pincel de semente, IFT e OIFT sobre a imagem
 - [ ] bancada de grafo: montar, desenhar, rodar algoritmo e exportar

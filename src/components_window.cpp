@@ -20,6 +20,7 @@ void recompute(ComponentsWindow& window, App& app) {
     window.all.clear();
     window.kept.clear();
     window.shapes.clear();
+    window.fourier_label = -1;
 
     const int index = app.chain.index_of(window.editing);
     if (index < 0) {
@@ -45,6 +46,66 @@ void recompute(ComponentsWindow& window, App& app) {
     if (!saida.empty() && saida.kind == ValueKind::Label) {
         window.shapes = describe_regions(saida.label.view());
     }
+}
+
+void draw_boundary(ComponentsWindow& window, App& app, const Shape& forma, int index) {
+    const Value& saida = app.chain.outputs[static_cast<std::size_t>(index)];
+    if (saida.empty() || saida.kind != ValueKind::Label) {
+        return;
+    }
+    if (window.fourier_label != forma.label) {
+        const MapView<int32_t> rotulos = saida.label.view();
+        window.boundary.clear();
+        for (int x = forma.x0; x <= forma.x1; ++x) {
+            if (rotulos.at(x, forma.y0) == forma.label) {
+                window.boundary = trace_boundary(rotulos, forma.label, {x, forma.y0});
+                break;
+            }
+        }
+        window.fourier_label = forma.label;
+        window.fourier_seen_terms = -1;
+    }
+    const int maximo = std::max(1, static_cast<int>(window.boundary.size()) / 2);
+    ImGui::SetNextItemWidth(-120.0f);
+    ImGui::SliderInt("termos", &window.fourier_terms, 1, std::min(maximo, 64), "|u| <= %d");
+    if (window.fourier_seen_terms != window.fourier_terms) {
+        window.rebuilt = fourier_reconstruct(window.boundary, window.fourier_terms);
+        window.fourier_seen_terms = window.fourier_terms;
+    }
+    if (window.boundary.size() < 3) {
+        return;
+    }
+
+    const float lado = std::min(ImGui::GetContentRegionAvail().x, 180.0f);
+    const ImVec2 origem = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(lado, lado));
+    ImDrawList* desenho = ImGui::GetWindowDrawList();
+    desenho->AddRectFilled(origem, ImVec2(origem.x + lado, origem.y + lado),
+                           IM_COL32(20, 20, 24, 255));
+
+    const float w = static_cast<float>(forma.x1 - forma.x0 + 1);
+    const float h = static_cast<float>(forma.y1 - forma.y0 + 1);
+    const float escala = (lado - 12.0f) / std::max(w, h);
+    const float ox = origem.x + (lado - w * escala) * 0.5f;
+    const float oy = origem.y + (lado - h * escala) * 0.5f;
+    const auto ponto = [&](double x, double y) {
+        return ImVec2(ox + (static_cast<float>(x - forma.x0) + 0.5f) * escala,
+                      oy + (static_cast<float>(y - forma.y0) + 0.5f) * escala);
+    };
+
+    std::vector<ImVec2> linha;
+    linha.reserve(window.boundary.size());
+    for (const Point& p : window.boundary) {
+        linha.push_back(ponto(p.x, p.y));
+    }
+    desenho->AddPolyline(linha.data(), static_cast<int>(linha.size()),
+                         IM_COL32(110, 110, 120, 255), ImDrawFlags_Closed, 1.0f);
+    linha.clear();
+    for (const auto& [x, y] : window.rebuilt) {
+        linha.push_back(ponto(x, y));
+    }
+    desenho->AddPolyline(linha.data(), static_cast<int>(linha.size()),
+                         IM_COL32(240, 170, 80, 255), ImDrawFlags_Closed, 1.5f);
 }
 
 }  // namespace
@@ -210,6 +271,16 @@ void draw_components_window(ComponentsWindow& window, App& app) {
                             forma->hull_area);
         ImGui::TextDisabled("hu %.4g %.4g %.4g %.4g %.4g %.4g %.4g", forma->hu[0], forma->hu[1],
                             forma->hu[2], forma->hu[3], forma->hu[4], forma->hu[5], forma->hu[6]);
+        ImGui::TextDisabled("fourier %.3f %.3f %.3f %.3f %.3f %.3f", forma->fourier[0],
+                            forma->fourier[1], forma->fourier[2], forma->fourier[3],
+                            forma->fourier[4], forma->fourier[5]);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "|a(u)| / |a(1)| para u = -1, 2, -2, 3, -3, 4, sobre a fronteira reamostrada\n"
+                "por comprimento de arco. O primeiro é zero no círculo e cresce com o\n"
+                "alongamento; o CSV leva dez.");
+        }
+        draw_boundary(window, app, *forma, index);
         ImGui::Separator();
     }
 

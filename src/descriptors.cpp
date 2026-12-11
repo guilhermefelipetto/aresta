@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <numbers>
 
@@ -190,6 +191,100 @@ double polygon_area(const std::vector<Point>& polygon) {
     return std::abs(static_cast<double>(duas_vezes)) * 0.5;
 }
 
+namespace {
+
+// A fronteira vem com um ponto por passo, e passo diagonal anda raiz de 2.
+// Tomar os pontos como amostra uniforme distorce a curva conforme a direção:
+// a elipse 2:1 daria a(-1)/a(1) de 0.25 deitada e 0.28 girada, contra 1/3 da
+// conta. Reamostrar por comprimento de arco devolve a invariância à rotação.
+// O y sai virado, e a volta anti-horária na tela vira anti-horária no plano.
+std::vector<std::complex<double>> por_comprimento(const std::vector<Point>& fronteira) {
+    const std::size_t n = fronteira.size();
+    std::vector<double> acumulado(n + 1, 0.0);
+    for (std::size_t k = 0; k < n; ++k) {
+        const Point& a = fronteira[k];
+        const Point& b = fronteira[(k + 1) % n];
+        acumulado[k + 1] = acumulado[k] + std::hypot(b.x - a.x, b.y - a.y);
+    }
+    const double total = acumulado[n];
+    std::vector<std::complex<double>> curva(n);
+    std::size_t k = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double alvo = total * static_cast<double>(i) / static_cast<double>(n);
+        while (k + 1 < n && acumulado[k + 1] <= alvo) {
+            ++k;
+        }
+        const double passo = acumulado[k + 1] - acumulado[k];
+        const double t = passo > 0.0 ? (alvo - acumulado[k]) / passo : 0.0;
+        const Point& a = fronteira[k];
+        const Point& b = fronteira[(k + 1) % n];
+        curva[i] = {a.x + t * (b.x - a.x), -(a.y + t * (b.y - a.y))};
+    }
+    return curva;
+}
+
+std::complex<double> coeficiente(const std::vector<std::complex<double>>& curva, int u) {
+    const double n = static_cast<double>(curva.size());
+    std::complex<double> soma{0.0, 0.0};
+    for (std::size_t k = 0; k < curva.size(); ++k) {
+        soma += curva[k] * std::polar(1.0, -2.0 * std::numbers::pi * u * static_cast<double>(k) / n);
+    }
+    return soma;
+}
+
+}  // namespace
+
+// Só uns poucos coeficientes interessam, então a DFT direta em O(N K) sai mais
+// barata que a FFT e não pede comprimento potência de dois.
+void fourier_descriptors(const std::vector<Point>& boundary, double out[kFourierTerms]) {
+    std::fill(out, out + kFourierTerms, 0.0);
+    if (boundary.size() < 3) {
+        return;
+    }
+    const std::vector<std::complex<double>> curva = por_comprimento(boundary);
+    const double base = std::abs(coeficiente(curva, 1));
+    if (base <= 0.0) {
+        return;
+    }
+    const int n = static_cast<int>(curva.size());
+    for (int i = 0; i < kFourierTerms; ++i) {
+        const int u = (i % 2 == 0) ? -(i / 2 + 1) : (i / 2 + 2);
+        // Acima de N/2 a frequência dá a volta e repete outra que já saiu.
+        if (2 * std::abs(u) > n) {
+            break;
+        }
+        out[i] = std::abs(coeficiente(curva, u)) / base;
+    }
+}
+
+std::vector<std::pair<double, double>> fourier_reconstruct(const std::vector<Point>& boundary,
+                                                           int terms) {
+    std::vector<std::pair<double, double>> saida;
+    const int n = static_cast<int>(boundary.size());
+    if (n < 3) {
+        for (const Point& p : boundary) {
+            saida.emplace_back(p.x, p.y);
+        }
+        return saida;
+    }
+    const std::vector<std::complex<double>> curva = por_comprimento(boundary);
+    terms = std::clamp(terms, 0, n / 2);
+    std::vector<std::pair<int, std::complex<double>>> termos;
+    for (int u = -terms; u <= terms; ++u) {
+        termos.emplace_back(u, coeficiente(curva, u));
+    }
+    saida.reserve(curva.size());
+    for (int k = 0; k < n; ++k) {
+        std::complex<double> s{0.0, 0.0};
+        for (const auto& [u, a] : termos) {
+            s += a * std::polar(1.0, 2.0 * std::numbers::pi * u * k / n);
+        }
+        s /= static_cast<double>(n);
+        saida.emplace_back(s.real(), -s.imag());
+    }
+    return saida;
+}
+
 std::vector<Shape> describe_regions(MapView<int32_t> labels) {
     std::vector<Shape> formas;
     if (labels.width <= 0 || labels.height <= 0) {
@@ -304,6 +399,7 @@ std::vector<Shape> describe_regions(MapView<int32_t> labels) {
         const std::vector<Point> fronteira = trace_boundary(labels, rotulo, a.inicio);
         const std::vector<int> codigo = chain_code(fronteira);
         s.perimeter = chain_length(codigo);
+        fourier_descriptors(fronteira, s.fourier);
         if (s.perimeter > 0.0) {
             s.circularity = 4.0 * std::numbers::pi * n / (s.perimeter * s.perimeter);
         }
@@ -368,7 +464,12 @@ std::string shapes_to_csv(const std::vector<Shape>& shapes) {
     std::string csv =
         "rotulo,area,toca_borda,x0,y0,x1,y1,cx,cy,perimetro,circularidade,extensao,"
         "area_casco,solidez,eixo_maior,eixo_menor,orientacao,excentricidade,"
-        "hu1,hu2,hu3,hu4,hu5,hu6,hu7\n";
+        "hu1,hu2,hu3,hu4,hu5,hu6,hu7";
+    for (int i = 0; i < kFourierTerms; ++i) {
+        const int u = (i % 2 == 0) ? -(i / 2 + 1) : (i / 2 + 2);
+        csv += ",fd" + std::to_string(u);
+    }
+    csv += '\n';
     for (const Shape& s : shapes) {
         char linha[768];
         std::snprintf(linha, sizeof(linha),
@@ -379,6 +480,12 @@ std::string shapes_to_csv(const std::vector<Shape>& shapes) {
                       s.major, s.minor, s.orientation, s.eccentricity, s.hu[0], s.hu[1], s.hu[2],
                       s.hu[3], s.hu[4], s.hu[5], s.hu[6]);
         csv += linha;
+        csv.pop_back();
+        for (double f : s.fourier) {
+            std::snprintf(linha, sizeof(linha), ",%.9g", f);
+            csv += linha;
+        }
+        csv += '\n';
     }
     return csv;
 }
