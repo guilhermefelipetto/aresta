@@ -312,8 +312,11 @@ struct IftOp {
     int base = 0;
     float radius = 1.5f;
     Tiebreak tiebreak = Tiebreak::Fifo;
+    // Polaridade da OIFT em porcentagem, de -100 a 100, como na glip.
     float polarity = 0.0f;
     ForestOutput output = ForestOutput::Label;
+    // Com a glip no build, a OIFT roda a dela; desligado, a nossa.
+    bool glip = true;
     // A diferencial dá uma floresta ótima, mas na zona de empate o rótulo
     // depende da ordem em que as sementes vieram. Desligado, toda execução é
     // do zero e o resultado só depende das sementes de agora.

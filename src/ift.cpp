@@ -71,13 +71,64 @@ int32_t peso_simples(const std::vector<int32_t>& nivel, ArcWeight arc, int base,
 
 }  // namespace
 
-int32_t oriented_weight(const std::vector<int32_t>& nivel, const ImageCost& c, int p, int q) {
-    const float alfa = std::clamp(c.polarity, -1.0f, 1.0f);
-    const float d = static_cast<float>(peso_simples(nivel, c.arc, std::max(0, c.base), p, q));
-    float fator = 1.0f;
-    if (nivel[p] > nivel[q]) fator = 1.0f + alfa;
-    else if (nivel[p] < nivel[q]) fator = 1.0f - alfa;
-    return static_cast<int32_t>(std::lround(d * fator));
+int32_t oift_weight(const std::vector<int32_t>& peso, const std::vector<int32_t>& intensidade,
+                    float percent, bool object, int p, int q) {
+    // A conta em double e o truncamento são os da glip; com float ou
+    // arredondando, o arco que cai perto do inteiro muda de valor e o corte
+    // muda junto.
+    const float per = object ? percent : -percent;
+    int32_t w = peso[p] + peso[q];
+    if (intensidade[p] > intensidade[q]) {
+        w = static_cast<int32_t>(w * (1.0 + per / 100.0));
+    } else if (intensidade[p] < intensidade[q]) {
+        w = static_cast<int32_t>(w * (1.0 - per / 100.0));
+    }
+    return w;
+}
+
+Forest oift(int width, int height, const std::vector<int32_t>& peso,
+            const std::vector<int32_t>& intensidade, float percent, MapView<int32_t> seeds,
+            const Adjacency& adjacency, Tiebreak tiebreak) {
+    percent = std::clamp(percent, -100.0f, 100.0f);
+    int32_t maior = 0;
+    for (int32_t v : peso) maior = std::max(maior, v);
+    const int max_arc = static_cast<int>(2.0 * maior * (1.0 + std::fabs(percent) / 100.0)) + 1;
+    Forest f = empty_forest(width, height);
+    std::vector<SeedChange> sementes;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            if (seeds.at(x, y) > 0) sementes.push_back({y * width + x, seeds.at(x, y)});
+        }
+    }
+    const int32_t* rotulo = f.label.data.get();
+    const auto w = [&](int p, int q) {
+        return oift_weight(peso, intensidade, percent, rotulo[p] == 1, p, q);
+    };
+    ift_update(f, adjacency, {}, sementes, max_arc, w, [](int32_t, int32_t a) { return a; },
+               tiebreak);
+    return f;
+}
+
+long long oift_energy(MapView<int32_t> label, const std::vector<int32_t>& peso,
+                      const std::vector<int32_t>& intensidade, float percent,
+                      const Adjacency& adjacency) {
+    percent = std::clamp(percent, -100.0f, 100.0f);
+    long long energia = -1;
+    for (int y = 0; y < label.height; ++y) {
+        for (int x = 0; x < label.width; ++x) {
+            if (label.at(x, y) != 1) continue;
+            for (const Adjacency::Offset& o : adjacency.offsets) {
+                const int qx = x + o.dx;
+                const int qy = y + o.dy;
+                if (qx < 0 || qy < 0 || qx >= label.width || qy >= label.height) continue;
+                if (label.at(qx, qy) == 1) continue;
+                const long long w = oift_weight(peso, intensidade, percent, true,
+                                                y * label.width + x, qy * label.width + qx);
+                energia = energia < 0 ? w : std::min(energia, w);
+            }
+        }
+    }
+    return energia;
 }
 
 void ift_update_on_levels(Forest& f, const std::vector<int32_t>& nivel, const ImageCost& c,
@@ -87,20 +138,6 @@ void ift_update_on_levels(Forest& f, const std::vector<int32_t>& nivel, const Im
     const int base = std::max(0, c.base);
     const ArcWeight arc = c.arc;
     const auto peso = [&](int p, int q) { return peso_simples(nivel, arc, base, p, q); };
-    if (c.function == PathFunction::Oift) {
-        // A árvore de objeto mede o arco no sentido em que anda, de p pra q;
-        // a de fundo mede ao contrário, de q pra p. Assim todo arco da
-        // fronteira é medido do objeto pro fundo.
-        const int32_t* rotulo = f.label.data.get();
-        const auto orientado = [&](int p, int q) {
-            return rotulo[p] == 1 ? oriented_weight(nivel, c, p, q) : oriented_weight(nivel, c, q, p);
-        };
-        const float alfa = std::abs(std::clamp(c.polarity, -1.0f, 1.0f));
-        const int max_arc = static_cast<int>(std::ceil((levels - 1 + base) * (1.0f + alfa))) + 1;
-        ift_update(f, adjacency, removed, added, max_arc, orientado,
-                   [](int32_t, int32_t w) { return w; }, tiebreak);
-        return;
-    }
     const int max_arc = levels - 1 + base;
     if (c.function == PathFunction::Fmax) {
         ift_update(f, adjacency, removed, added, max_arc, peso,

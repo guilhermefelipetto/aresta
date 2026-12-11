@@ -13,6 +13,7 @@
 
 #include "app.h"
 #include "chain.h"
+#include "glip_bridge.h"
 
 namespace {
 
@@ -1223,37 +1224,52 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                     int fn = static_cast<int>(op->function);
                     if (ImGui::Combo("##p", &fn, "fmax\0fsum\0OIFT\0")) {
                         op->function = static_cast<PathFunction>(fn);
+                        // A OIFT tem a entrada de intensidade; ao trocar, ela
+                        // nasce ligada no mesmo estágio do peso.
+                        const std::size_t quantas = op->function == PathFunction::Oift ? 3 : 2;
+                        if (stage.inputs.size() < quantas && !stage.inputs.empty()) {
+                            stage.inputs.resize(quantas, stage.inputs[0]);
+                        } else if (stage.inputs.size() > quantas) {
+                            stage.inputs.resize(quantas);
+                        }
                         dirty = true;
                     }
                     if (op->function == PathFunction::Oift) {
                         ImGui::SetNextItemWidth(-1.0f);
-                        dirty |= ImGui::SliderFloat("##pol", &op->polarity, -1.0f, 1.0f,
-                                                    "polaridade %.2f");
+                        dirty |= ImGui::SliderFloat("##pol", &op->polarity, -100.0f, 100.0f,
+                                                    "polaridade %.1f%%");
                         apoio(op->polarity > 0.0f   ? "objeto mais claro que o fundo"
                               : op->polarity < 0.0f ? "objeto mais escuro que o fundo"
                                                     : "sem orientação: IFT-SC");
-                        apoio("rótulo 1 é o objeto, o resto é fundo; a entrada é a intensidade");
+                        apoio("rótulo 1 é o objeto, o resto é fundo; o arco pesa a soma do "
+                              "peso nas duas pontas, orientado pela intensidade");
+                        if (glip_available()) {
+                            dirty |= ImGui::Checkbox("usar a da glip", &op->glip);
+                            apoio(op->glip ? "a glip só faz rótulo com FIFO; fora disso roda a nossa"
+                                           : "roda a implementação do aresta");
+                        }
+                    } else {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        int arc = static_cast<int>(op->arc);
+                        if (ImGui::Combo("##a", &arc,
+                                         "arco: valor no destino\0arco: média dos dois\0"
+                                         "arco: diferença\0")) {
+                            op->arc = static_cast<ArcWeight>(arc);
+                            dirty = true;
+                        }
+                        apoio(op->function == PathFunction::Fmax && op->arc == ArcWeight::Target
+                                  ? "fmax com o valor no destino é o watershed por marcadores"
+                              : op->function == PathFunction::Fsum
+                                  ? "fsum soma o peso de cada arco: distância geodésica"
+                                  : "fmax: o caminho custa o pior arco que atravessa");
                     }
-                    ImGui::SetNextItemWidth(-1.0f);
-                    int arc = static_cast<int>(op->arc);
-                    if (ImGui::Combo("##a", &arc,
-                                     "arco: valor no destino\0arco: média dos dois\0"
-                                     "arco: diferença\0")) {
-                        op->arc = static_cast<ArcWeight>(arc);
-                        dirty = true;
-                    }
-                    apoio(op->function == PathFunction::Oift
-                              ? "o caminho custa o último arco; diferença é o usual"
-                          : op->function == PathFunction::Fmax && op->arc == ArcWeight::Target
-                              ? "fmax com o valor no destino é o watershed por marcadores"
-                          : op->function == PathFunction::Fsum
-                              ? "fsum soma o peso de cada arco: distância geodésica"
-                              : "fmax: o caminho custa o pior arco que atravessa");
                     ImGui::SetNextItemWidth(-1.0f);
                     dirty |= ImGui::SliderInt("##n", &op->levels, 16, 65536, "%d níveis",
                                               ImGuiSliderFlags_Logarithmic);
-                    ImGui::SetNextItemWidth(-1.0f);
-                    dirty |= ImGui::SliderInt("##b", &op->base, 0, 64, "base %d por arco");
+                    if (op->function != PathFunction::Oift) {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        dirty |= ImGui::SliderInt("##b", &op->base, 0, 64, "base %d por arco");
+                    }
                     ImGui::SetNextItemWidth(-1.0f);
                     dirty |= ImGui::SliderFloat("##r", &op->radius, 1.0f, 3.0f, "raio %.2f");
                     ImGui::SetNextItemWidth(-1.0f);
