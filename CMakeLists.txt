@@ -78,6 +78,8 @@ add_executable(aresta
     src/segment.cpp
     src/sheet.cpp
     src/sheet_window.cpp
+    src/slic.cpp
+    src/smoothing.cpp
     src/spaces.cpp
     src/template_match.cpp
     src/texture.cpp

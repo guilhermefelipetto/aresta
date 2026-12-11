@@ -74,11 +74,11 @@ quando a troca faria alguém depender de quem vem depois.
 | --- | --- |
 | Tom | exposição, contraste, gama, inverter, curva por fórmula, plano de bit |
 | Histograma | equalizar, CLAHE, alongar contraste, casar histograma |
-| Vizinhança | convolução, médias (aritmética, geométrica, harmônica, contra-harmônica), filtro de ordem (mediana, mín, máx, ponto médio, alfa-cortada), redução adaptativa, mediana adaptativa |
+| Vizinhança | convolução, médias (aritmética, geométrica, harmônica, contra-harmônica), filtro de ordem (mediana, mín, máx, ponto médio, alfa-cortada), redução adaptativa, mediana adaptativa, bilateral, non-local means, filtro guiado |
 | Frequência | espectro, filtros ideal/Butterworth/gaussiano em passa-baixa, passa-alta, passa-faixa e rejeita-faixa, notch posicionado, degradação por movimento e turbulência, filtro inverso, Wiener e mínimos quadrados restritos |
 | Wavelets | pirâmide gaussiana e laplaciana, DWT 2D com Haar, db2, db4 e sym4, limiar de wavelet |
 | Cor | canal em RGB, HSV, HSI, Lab, YCbCr e CMY, composição, gradiente vetorial, distância a uma cor, distância à amostra (esfera, caixa, Mahalanobis), pseudo-cor |
-| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância, granulometria |
+| Binário | limiar (absoluto, fração ou nível, com Otsu), limiar local (média, gaussiana, Sauvola), multi-Otsu, Canny, zero-crossings do LoG, Hough para retas e círculos, watershed por marcadores, crescimento de região, divisão e fusão, morfologia, hit-or-miss, afinamento, preencher buracos, reconstrução geodésica, componentes conexas, transformada de distância, granulometria, superpixels SLIC |
 | Geometria | redimensionar, girar, recortar, espelhar, quantizar |
 | Entre estágios | combinar (soma, subtração, diferença absoluta, produto, divisão, mín, máx, média), métricas (RMSE, MAE, PSNR, SNR, SSIM), correlação com gabarito, co-ocorrência, overlay, ruído |
 
@@ -220,6 +220,28 @@ O corte é duro ou suave, e o limiar é digitado ou o universal de Donoho, com o
 sigma estimado pela mediana do HH do primeiro nível. Contra ruído gaussiano de
 sigma 0.05, o universal com db4 leva o RMSE de 0.0498 pra 0.0240 no duro e
 0.0286 no suave.
+
+## Filtros que preservam borda e superpixels
+
+`bilateral`, `non-local means` e `filtro guiado` decidem o peso de cada
+vizinho olhando a imagem. Em cor a diferença é medida no valor com gama, que é
+onde ela bate com o olho, e a média continua no linear. O non-local means
+compara pedaços em vez de pixels, e a conta vai por deslocamento, com a
+distância de pedaço saindo de uma soma em caixa separável: custa uma passada
+por deslocamento da busca em vez de uma por par de pedaços. O filtro guiado é o
+do He, afim no guia dentro de cada janela, com a própria entrada de guia em
+escalar e a luminância em cor.
+
+Contra ruído gaussiano de sigma 0.05 na foto de teste, que começa em RMSE
+0.0501, o bilateral chega em 0.0161 em 16 ms, o guiado em 0.0152 em 13 ms, e
+o non-local means em 0.0115 em 362 ms. O guiado atravessa um degrau limpo sem
+rampa nenhuma.
+
+`SLIC` faz superpixels por k-médias em Lab e posição, com cada centro olhando
+só a vizinhança de 2S. No fim, pedaço solto de um rótulo é colado no vizinho,
+porque o grafo de regiões do marco 7 precisa de região conexa. Na foto de
+teste, 400 pedidos viram 388 superpixels em 35 ms, em grade no fundo chapado e
+seguindo a pétala e o talo na flor.
 
 ## Crescimento de região e divisão e fusão
 
@@ -430,6 +452,7 @@ Feito:
 - [x] crescimento de região e divisão e fusão
 - [x] curva na luminosidade de outro espaço, segmentação por amostra de cor
 - [x] morfologia com elemento não-plano e granulometria
+- [x] bilateral, non-local means, filtro guiado e superpixels SLIC
 
 Falta:
 

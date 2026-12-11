@@ -79,7 +79,11 @@ namespace {
     X(RegionGrowOp, "crescer-regiao")             \
     X(SplitMergeOp, "dividir-fundir")             \
     X(SampleDistanceOp, "distancia-amostra")      \
-    X(GranulometryOp, "granulometria")
+    X(GranulometryOp, "granulometria")            \
+    X(BilateralOp, "bilateral")                   \
+    X(NonLocalMeansOp, "non-local-means")         \
+    X(GuidedOp, "filtro-guiado")                  \
+    X(SlicOp, "slic")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -475,6 +479,24 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(BilateralOp& op, V& v) {
+    v.campo("sigma-espaco", op.sigma_s);
+    v.campo("sigma-valor", op.sigma_r);
+}
+template <class V> void campos(NonLocalMeansOp& op, V& v) {
+    v.campo("h", op.h);
+    v.campo("pedaco", op.patch);
+    v.campo("busca", op.search);
+}
+template <class V> void campos(GuidedOp& op, V& v) {
+    v.campo("raio", op.radius);
+    v.campo("eps", op.eps);
+}
+template <class V> void campos(SlicOp& op, V& v) {
+    v.campo("superpixels", op.superpixels);
+    v.campo("compacidade", op.compactness);
+    v.campo("iteracoes", op.iterations);
 }
 template <class V> void campos(GranulometryOp& op, V& v) { v.campo("tamanho-maximo", op.max_size); }
 template <class V> void campos(SampleDistanceOp& op, V& v) {
