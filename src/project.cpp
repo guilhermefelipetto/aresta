@@ -77,7 +77,8 @@ namespace {
     X(TemplateMatchOp, "correlacao")              \
     X(NotchOp, "notch")                           \
     X(RegionGrowOp, "crescer-regiao")             \
-    X(SplitMergeOp, "dividir-fundir")
+    X(SplitMergeOp, "dividir-fundir")             \
+    X(SampleDistanceOp, "distancia-amostra")
 
 constexpr int kListadas = 0
 #define CONTA(T, K) +1
@@ -111,6 +112,8 @@ constexpr const char* kFreqKind[] = {"passa-baixa", "passa-alta", "passa-faixa",
 constexpr const char* kColormap[] = {"cinza", "viridis", "magma", "turbo", "hot"};
 constexpr const char* kBorder[] = {"zero", "estender", "espelhar", "circular"};
 constexpr const char* kConvPath[] = {"auto", "espacial", "frequencia"};
+constexpr const char* kCurveTarget[] = {"rgb", "lab-l", "hsi-i", "hsv-v", "ycbcr-y"};
+constexpr const char* kSampleMetric[] = {"euclidiana", "caixa", "mahalanobis"};
 constexpr const char* kGrowRule[] = {"media-da-semente", "media-corrente"};
 constexpr const char* kPyramid[] = {"gaussiana", "laplaciana"};
 constexpr const char* kWavelet[] = {"haar", "db2", "db4", "sym4"};
@@ -342,6 +345,7 @@ template <class V> void campos(CurveOp& op, V& v) {
     v.campo("b", op.b);
     v.campo("c", op.c);
     v.campo("srgb", op.on_srgb);
+    v.enumeracao("alvo", op.target, kCurveTarget);
     v.frase("expressao", op.expression, sizeof(op.expression));
 }
 template <class V> void campos(RankOp& op, V& v) {
@@ -469,6 +473,10 @@ template <class V> void campos(MetricsOp& op, V& v) {
     v.enumeracao("mapa", op.map, kMetricMap);
     v.campo("pico-da-referencia", op.peak_from_reference);
     v.campo("srgb", op.on_srgb);
+}
+template <class V> void campos(SampleDistanceOp& op, V& v) {
+    v.enumeracao("espaco", op.space, kSpace);
+    v.enumeracao("metrica", op.metric, kSampleMetric);
 }
 template <class V> void campos(RegionGrowOp& op, V& v) {
     v.campo("raio", op.radius);

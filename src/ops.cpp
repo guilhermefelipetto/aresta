@@ -1070,3 +1070,164 @@ float share_of(const std::vector<float>& values) {
 float dominant_share(MapView<float> scalar) { return share_of(values_of(scalar)); }
 
 float dominant_share(ImageView image) { return share_of(luma_of(image)); }
+
+const char* curve_target_name(CurveTarget target) {
+    switch (target) {
+        case CurveTarget::Rgb: return "canais RGB";
+        case CurveTarget::LabL: return "L* do Lab";
+        case CurveTarget::HsiI: return "I do HSI";
+        case CurveTarget::HsvV: return "V do HSV";
+        case CurveTarget::YcbcrY: return "Y do YCbCr";
+    }
+    return "";
+}
+
+bool apply_curve(ImageView image, const char* expression, float a, float b, float c,
+                 CurveTarget target, std::string* error) {
+    if (target == CurveTarget::Rgb) {
+        return apply_curve(image, expression, a, b, c, false, error);
+    }
+    std::vector<float> table;
+    if (!build_curve(expression, a, b, c, &table, error)) {
+        return false;
+    }
+    Space space = Space::Lab;
+    int componente = 0;
+    float escala = 100.0f;
+    switch (target) {
+        case CurveTarget::HsiI: space = Space::HSI; componente = 2; escala = 1.0f; break;
+        case CurveTarget::HsvV: space = Space::HSV; componente = 2; escala = 1.0f; break;
+        case CurveTarget::YcbcrY: space = Space::YCbCr; componente = 0; escala = 1.0f; break;
+        default: break;
+    }
+    parallel_for(0, image.height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            for (int x = 0; x < image.width; ++x) {
+                float* p = image.at(x, y);
+                float v[3];
+                to_space(space, p, v);
+                const float t = std::clamp(v[componente] / escala, 0.0f, 1.0f);
+                v[componente] = sample_curve(table, t) * escala;
+                float rgb[3];
+                from_space(space, v, rgb);
+                for (int k = 0; k < 3; ++k) p[k] = rgb[k];
+            }
+        }
+    });
+    return true;
+}
+
+const char* sample_metric_name(SampleMetric metric) {
+    switch (metric) {
+        case SampleMetric::Euclidean: return "euclidiana";
+        case SampleMetric::Box: return "caixa";
+        case SampleMetric::Mahalanobis: return "Mahalanobis";
+    }
+    return "";
+}
+
+Map<float> sample_distance(ImageView image, MapView<int32_t> sample, Space space,
+                           SampleMetric metric, SampleStats* stats) {
+    Map<float> out(image.width, image.height);
+    std::fill(out.data.get(), out.data.get() + out.count(), 0.0f);
+    SampleStats st;
+
+    double soma[3] = {};
+    double cov[3][3] = {};
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int y = 0; y < image.height; ++y) {
+            for (int x = 0; x < image.width; ++x) {
+                if (sample.at(x, y) <= 0) {
+                    continue;
+                }
+                float v[3];
+                to_space(space, image.at(x, y), v);
+                if (pass == 0) {
+                    ++st.count;
+                    for (int i = 0; i < 3; ++i) soma[i] += v[i];
+                } else {
+                    for (int i = 0; i < 3; ++i) {
+                        for (int j = 0; j < 3; ++j) {
+                            cov[i][j] += (v[i] - st.mean[i]) * (v[j] - st.mean[j]);
+                        }
+                    }
+                }
+            }
+        }
+        if (st.count == 0) {
+            if (stats) *stats = st;
+            return out;
+        }
+        if (pass == 0) {
+            for (int i = 0; i < 3; ++i) st.mean[i] = soma[i] / static_cast<double>(st.count);
+        }
+    }
+    for (auto& linha : cov) {
+        for (double& c : linha) c /= static_cast<double>(st.count);
+    }
+
+    const double traco = cov[0][0] + cov[1][1] + cov[2][2];
+    const double piso = std::max(1e-6 * traco, 1e-12);
+    for (int i = 0; i < 3; ++i) {
+        if (cov[i][i] < piso) {
+            cov[i][i] = piso;
+            st.regularized = true;
+        }
+        st.sigma[i] = std::sqrt(cov[i][i]);
+    }
+
+    // Inversa pela adjunta; a matriz é 3x3 e simétrica.
+    double inv[3][3];
+    const auto& m = cov;
+    double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+                 m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                 m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if (std::abs(det) < piso * piso * piso) {
+        for (int i = 0; i < 3; ++i) cov[i][i] += piso * 1e3;
+        st.regularized = true;
+        det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+              m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+              m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    }
+    inv[0][0] = (m[1][1] * m[2][2] - m[1][2] * m[2][1]) / det;
+    inv[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) / det;
+    inv[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / det;
+    inv[1][0] = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) / det;
+    inv[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / det;
+    inv[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) / det;
+    inv[2][0] = (m[1][0] * m[2][1] - m[1][1] * m[2][0]) / det;
+    inv[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / det;
+    inv[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det;
+
+    const MapView<float> dst = out.view();
+    parallel_for(0, image.height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            for (int x = 0; x < image.width; ++x) {
+                float v[3];
+                to_space(space, image.at(x, y), v);
+                double d[3];
+                for (int i = 0; i < 3; ++i) d[i] = v[i] - st.mean[i];
+                double r = 0.0;
+                switch (metric) {
+                    case SampleMetric::Euclidean:
+                        r = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                        break;
+                    case SampleMetric::Box:
+                        for (int i = 0; i < 3; ++i) r = std::max(r, std::abs(d[i]) / st.sigma[i]);
+                        break;
+                    case SampleMetric::Mahalanobis: {
+                        double q = 0.0;
+                        for (int i = 0; i < 3; ++i) {
+                            for (int j = 0; j < 3; ++j) q += d[i] * inv[i][j] * d[j];
+                        }
+                        r = std::sqrt(std::max(0.0, q));
+                        break;
+                    }
+                }
+                dst.at(x, y) = static_cast<float>(r);
+            }
+        }
+    });
+    if (stats) *stats = st;
+    return out;
+}

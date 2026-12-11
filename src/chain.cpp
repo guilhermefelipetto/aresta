@@ -117,6 +117,33 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         return make_color(filter_frequency(in[0]->color.view(), op->shape, op->kind, op->cutoff,
                                            op->order, op->width, op->pad));
     }
+    if (const auto* op = std::get_if<SampleDistanceOp>(&params)) {
+        if (in[0]->width() != in[1]->width() || in[0]->height() != in[1]->height()) {
+            *note = "imagem e amostra de tamanhos diferentes";
+            return {};
+        }
+        SampleStats st;
+        Map<float> d =
+            sample_distance(in[0]->color.view(), in[1]->label.view(), op->space, op->metric, &st);
+        if (st.count == 0) {
+            *note = "a amostra está vazia: nenhum rótulo maior que zero";
+            return make_scalar(std::move(d));
+        }
+        long long dentro[3] = {};
+        for (std::size_t i = 0; i < d.count(); ++i) {
+            for (int k = 0; k < 3; ++k) dentro[k] += d.data[i] <= static_cast<float>(k + 1);
+        }
+        const double n = static_cast<double>(d.count());
+        char aviso[256];
+        std::snprintf(aviso, sizeof(aviso),
+                      "%lld pixels na amostra, média (%.3f, %.3f, %.3f), desvio (%.3f, %.3f, "
+                      "%.3f)%s; até 1, 2 e 3: %.1f%%, %.1f%%, %.1f%% da imagem",
+                      st.count, st.mean[0], st.mean[1], st.mean[2], st.sigma[0], st.sigma[1],
+                      st.sigma[2], st.regularized ? ", covariância regularizada" : "",
+                      100.0 * dentro[0] / n, 100.0 * dentro[1] / n, 100.0 * dentro[2] / n);
+        *note = aviso;
+        return make_scalar(std::move(d));
+    }
     if (const auto* op = std::get_if<RegionGrowOp>(&params)) {
         const Value& imagem = *in[0];
         const Value& sementes = *in[1];
@@ -301,8 +328,11 @@ Value apply_op(const OpParams& params, Value* const* in, std::string* note) {
         const bool ok = out.kind == ValueKind::Scalar
                             ? apply_curve(out.scalar.view(), op->expression, op->a, op->b, op->c,
                                           &error)
+                        : op->target == CurveTarget::Rgb
+                            ? apply_curve(out.color.view(), op->expression, op->a, op->b, op->c,
+                                          op->on_srgb, &error)
                             : apply_curve(out.color.view(), op->expression, op->a, op->b, op->c,
-                                          op->on_srgb, &error);
+                                          op->target, &error);
         if (!ok) {
             *note = error;
         }
@@ -678,6 +708,9 @@ OpInfo op_info(const OpParams& params) {
                 return {"limiar local", 1, {ValueKind::Scalar}, ValueKind::Label};
             } else if constexpr (std::is_same_v<T, MultiOtsuOp>) {
                 return {"multi-Otsu", 1, {ValueKind::Scalar}, ValueKind::Label};
+            } else if constexpr (std::is_same_v<T, SampleDistanceOp>) {
+                return {"distância à amostra", 2, {ValueKind::Color, ValueKind::Label},
+                        ValueKind::Scalar};
             } else if constexpr (std::is_same_v<T, RegionGrowOp>) {
                 return {"crescer região", 2, {ValueKind::Scalar, ValueKind::Label},
                         ValueKind::Label};
@@ -1105,6 +1138,9 @@ const char* input_label(const OpParams& params, int k) {
     if (std::get_if<RegionGrowOp>(&params)) {
         return k == 0 ? "imagem" : "sementes";
     }
+    if (std::get_if<SampleDistanceOp>(&params)) {
+        return k == 0 ? "imagem" : "amostra";
+    }
     if (std::get_if<ReconstructOp>(&params)) {
         return k == 0 ? "marcador" : "máscara";
     }
@@ -1165,6 +1201,9 @@ std::string stage_summary(const OpParams& params) {
         }
     } else if (const auto* op = std::get_if<MultiOtsuOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%d classes", op->classes);
+    } else if (const auto* op = std::get_if<SampleDistanceOp>(&params)) {
+        std::snprintf(buffer, sizeof(buffer), "%s em %s", sample_metric_name(op->metric),
+                      space_name(op->space));
     } else if (const auto* op = std::get_if<RegionGrowOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "até %.3f da %s, raio %.2f", op->threshold,
                       op->rule == GrowRule::SeedMean ? "média da semente" : "média corrente",
@@ -1272,7 +1311,9 @@ std::string stage_summary(const OpParams& params) {
                           op->flip ? ", espelhado" : "");
         }
     } else if (const auto* op = std::get_if<CurveOp>(&params)) {
-        std::snprintf(buffer, sizeof(buffer), "%s   a=%.3f b=%.3f", op->expression, op->a, op->b);
+        std::snprintf(buffer, sizeof(buffer), "%s   a=%.3f b=%.3f%s%s", op->expression, op->a,
+                      op->b, op->target == CurveTarget::Rgb ? "" : ", em ",
+                      op->target == CurveTarget::Rgb ? "" : curve_target_name(op->target));
     } else if (const auto* op = std::get_if<MetricsOp>(&params)) {
         std::snprintf(buffer, sizeof(buffer), "%s%s", metric_map_name(op->map),
                       op->peak_from_reference ? ", pico da referência" : "");

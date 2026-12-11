@@ -74,6 +74,14 @@ bool apply_curve(ImageView image, const char* expression, float a, float b, floa
 bool apply_curve(MapView<float> scalar, const char* expression, float a, float b, float c,
                  std::string* error);
 
+// Onde a curva age numa imagem de cor. Nos canais RGB, puxar o contraste
+// também mexe no matiz e na saturação; na luminosidade de outro espaço, a cor
+// fica onde estava e só o tom muda.
+enum class CurveTarget { Rgb, LabL, HsiI, HsvV, YcbcrY };
+const char* curve_target_name(CurveTarget target);
+bool apply_curve(ImageView image, const char* expression, float a, float b, float c,
+                 CurveTarget target, std::string* error);
+
 enum class Rank { Median, Min, Max, Midpoint, AlphaTrimmed };
 
 const char* rank_name(Rank kind);
@@ -105,6 +113,25 @@ Map<float> color_gradient(ImageView image, Space space);
 
 // Distância até uma cor de referência, no espaço escolhido.
 Map<float> color_distance(ImageView image, Space space, const float reference[3]);
+
+// Distância de cada pixel até a cor de uma amostra (os pixels de rótulo maior
+// que zero), no espaço escolhido. Euclidiana é a esfera em volta da média;
+// caixa é o maior desvio por eixo medido em sigmas, a região retangular;
+// Mahalanobis é o elipsoide da covariância, que segue a amostra quando ela é
+// alongada numa direção que não é eixo nenhum. As duas últimas saem em sigmas.
+enum class SampleMetric { Euclidean, Box, Mahalanobis };
+const char* sample_metric_name(SampleMetric metric);
+
+struct SampleStats {
+    long long count = 0;
+    double mean[3] = {};
+    double sigma[3] = {};
+    // Covariância singular (amostra cinza, por exemplo) recebe um pouco na
+    // diagonal pra inverter, e isto avisa.
+    bool regularized = false;
+};
+Map<float> sample_distance(ImageView image, MapView<int32_t> sample, Space space,
+                           SampleMetric metric, SampleStats* stats);
 
 // Fatia dos pixels que compartilham a faixa mais cheia. Equalização é função
 // de uma variável, então tudo que entra igual sai igual: com essa fatia alta,

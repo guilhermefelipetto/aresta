@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "ops.h"
+
 struct App;
 
 struct CurveWindow {
@@ -12,6 +14,7 @@ struct CurveWindow {
     float b = 0.45f;
     float c = 0.0f;
     bool on_srgb = true;
+    CurveTarget target = CurveTarget::Rgb;
 
     std::string error;
     int editing = -1;

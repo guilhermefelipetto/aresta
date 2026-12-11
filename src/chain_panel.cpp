@@ -190,6 +190,7 @@ bool draw_operation_items(App& app) {
         {"Cor", "compor", ComposeOp{}, "três estágios escalares"},
         {"Cor", "gradiente de cor", ColorGradientOp{}, "um estágio de cor"},
         {"Cor", "distância de cor", ColorDistanceOp{}, "um estágio de cor"},
+        {"Cor", "distância à amostra", SampleDistanceOp{}, "uma imagem de cor e uma amostra de rótulo"},
         {"Cor", "pseudo-cor", PseudoColorOp{}, "um estágio escalar"},
 
         {"Binário", "threshold", ThresholdOp{}, "um estágio escalar, tipo canal"},
@@ -658,6 +659,24 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                 } else if (auto* op = std::get_if<StretchOp>(&stage.params)) {
                     dirty |= ImGui::DragFloatRange2("##p", &op->low, &op->high, 0.05f, 0.0f, 100.0f,
                                                     "%.2f", "%.2f");
+                } else if (auto* op = std::get_if<SampleDistanceOp>(&stage.params)) {
+                    int metrica = static_cast<int>(op->metric);
+                    if (ImGui::Combo("##p", &metrica, "euclidiana\0caixa\0Mahalanobis\0")) {
+                        op->metric = static_cast<SampleMetric>(metrica);
+                        dirty = true;
+                    }
+                    ImGui::SetNextItemWidth(-1.0f);
+                    const Space espacos[] = {Space::RGB, Space::Lab, Space::YCbCr};
+                    int atual = op->space == Space::Lab ? 1 : op->space == Space::YCbCr ? 2 : 0;
+                    if (ImGui::Combo("##e", &atual, "RGB\0Lab\0YCbCr\0")) {
+                        op->space = espacos[atual];
+                        dirty = true;
+                    }
+                    apoio(op->metric == SampleMetric::Euclidean
+                              ? "esfera em volta da média, na unidade do espaço"
+                              : op->metric == SampleMetric::Box
+                                    ? "maior desvio por eixo, em sigmas: a caixa do livro"
+                                    : "elipsoide da covariância, em sigmas");
                 } else if (auto* op = std::get_if<RegionGrowOp>(&stage.params)) {
                     dirty |= ImGui::SliderFloat("##p", &op->threshold, 0.001f, 1.0f,
                                                 "até %.3f da referência",
@@ -1030,7 +1049,23 @@ void draw_chain_panel(App& app, bool dirty_from_outside) {
                     dirty |= ImGui::DragFloat("b", &op->b, 0.01f, -8.0f, 8.0f, "%.3f");
                     ImGui::SetNextItemWidth(-90.0f);
                     dirty |= ImGui::DragFloat("c", &op->c, 0.01f, -8.0f, 8.0f, "%.3f");
-                    dirty |= ImGui::Checkbox("sobre sRGB", &op->on_srgb);
+                    const int entrada =
+                        stage.inputs.empty() ? -1 : app.chain.index_of(stage.inputs[0]);
+                    if (entrada >= 0 && app.chain.kind_of(entrada) == ValueKind::Color) {
+                        ImGui::SetNextItemWidth(-1.0f);
+                        int alvo = static_cast<int>(op->target);
+                        if (ImGui::Combo("##alvo", &alvo,
+                                         "em: canais RGB\0em: L* do Lab\0em: I do HSI\0"
+                                         "em: V do HSV\0em: Y do YCbCr\0")) {
+                            op->target = static_cast<CurveTarget>(alvo);
+                            dirty = true;
+                        }
+                        if (op->target == CurveTarget::Rgb) {
+                            dirty |= ImGui::Checkbox("sobre sRGB", &op->on_srgb);
+                        } else {
+                            apoio("só a luminosidade muda; matiz e saturação ficam");
+                        }
+                    }
                 } else if (auto* op = std::get_if<ClaheOp>(&stage.params)) {
                     dirty |= ImGui::SliderInt("##p", &op->tiles, 2, 32, "%d pedaços por lado");
                     ImGui::SetNextItemWidth(-1.0f);
